@@ -54,7 +54,7 @@ export function Editor({
   request,
   toast,
   retryUntil,
-  saved,
+  saveStatus,
   back,
 }: {
   p: Project;
@@ -62,7 +62,7 @@ export function Editor({
   request: (body: Input) => Promise<Result>;
   toast: (s: string) => void;
   retryUntil: number;
-  saved: boolean;
+  saveStatus: string;
   back: () => void;
 }) {
   const [history, drawer] = useState(false);
@@ -272,7 +272,9 @@ export function Editor({
         <button onClick={back}>
           <ArrowLeft /> Edit brief
         </button>
-        <span className="status">{saved ? "Saved locally" : "Unsaved"}</span>
+        <span className="status" role="status">
+          {saveStatus}
+        </span>
       </div>
       <h1 className="editor-title">{p.brief.name}</h1>
       <p className={"source generation-origin " + p.mode}>

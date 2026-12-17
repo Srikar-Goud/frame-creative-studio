@@ -1423,3 +1423,22 @@ dialog[aria-label="History"] .panel {
     height: 16px;
   }
 }
+
+.account-trigger {
+  min-width: 32px;
+}
+.account-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 420px) {
+  header.has-account {
+    padding-inline: 12px;
+  }
+  header.has-account .gap-4 {
+    gap: 3px;
+  }
+}

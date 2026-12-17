@@ -45,6 +45,17 @@ The release editor groups metadata, thumbnail directions, promotional copy and p
 
 Ctrl or Command + K opens commands. Ctrl or Command + Enter submits the brief. In the editor, Ctrl or Command + S downloads TXT and Ctrl or Command + Z undoes a change outside text fields. Add Shift to redo, or press ? outside fields to see all shortcuts. Use native undo while typing. Kit exports include generation provenance. The three platform exports contain only publishing copy. Copy formatted uses the last selected platform and defaults to YouTube. Replace chapter placeholders and check timing before publishing. The preview uses an illustrative timestamp and approximate truncation. Artwork exports 1280×720 PNGs without the safe-zone guide. Thumbnail images stay in the browser. Only the brief, current copy and requested edits go to the generation API. Avoid including sensitive information.
 
+## Supabase and Google sign-in
+
+1. Copy `.env.example` to `.env.local`. Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from your Supabase project's API settings. These are public client settings. Keep service-role and Gemini keys out of browser configuration.
+2. Apply `supabase/migrations/20261217000000_projects.sql` in the Supabase SQL editor or through `supabase db push` after linking the CLI to your project. The migration enables Row Level Security and limits project operations to the signed-in owner.
+3. In Google Cloud, configure the OAuth consent screen and create a Web application OAuth client. Add the callback URL from Supabase's Google provider setup as an authorized redirect URI. It usually looks like `https://<project-ref>.supabase.co/auth/v1/callback`.
+4. In Supabase Auth, enable Google and enter the OAuth client ID and secret. Set your Site URL and allow `http://localhost:3000/auth/callback` plus the exact `/auth/callback` URL for each Next.js host you use. Restart Next.js after changing the environment.
+
+Open **Account** to continue with Google. Guest projects stay on the device. **Import local projects** copies them into your account by project ID, keeping any existing account copy. Signed-in edits save automatically, and pending changes are kept per account in browser storage so you can retry failed sync. Reopen Projects on another signed-in device to load the latest saved projects. Simultaneous edits to the same project use the last successful write. Uploaded thumbnail images stay in the current browser, while composer settings sync with the project.
+
+With the Supabase settings empty, FRAME runs as a guest workspace. The Google callback requires the standard Next.js server.
+
 ## Deploy on Vercel
 
 Import the project as a Next.js application, choose Node 24, and configure the private variables separately for each desired environment. Deploy using the default build and output settings. Set FRAME_SITE_URL to the canonical HTTPS origin at build time if the Vercel production domain is unavailable or a custom domain should appear in sharing metadata. Allow 60 seconds for the generation function. Check /api/generate for configured IDs, try a sample, then verify one live generation with an authorized key and check its model label. A configured key alone does not confirm model access.
