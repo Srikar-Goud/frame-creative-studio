@@ -19,23 +19,34 @@ import {
   Sparkles,
   RotateCcw,
   ChevronRight,
+  UserRound,
 } from "lucide-react";
+import { briefIssues, genres } from "./ux";
+import { newestFirst, migrateDate } from "./ux";
+import { clientFields, templates } from "./publishing";
+import { readImage, writeImages } from "./images";
+import { Thumbnail } from "./artwork";
+import { useAccount } from "./use-account";
+import { useCloudProjects } from "./use-cloud-projects";
 import { Home } from "./home";
 import { Editor } from "./editor";
 import { StudioDialog } from "./dialog";
-import { workspaceRoute } from "./ux";
+import { Retry } from "./controls";
+import { workspaceRoute, generationError } from "./ux";
 import { blank, examples, sample, Brief, Result, Input } from "./data";
 
-export type Project = Result & {
-  brief: Brief;
-  id: string;
-  fav: boolean;
-  selected: number;
-  original: Result["kit"];
-  channel: string;
-  image?: string;
-  logs: string[];
-};
+export type Project = Result &
+  ReturnType<typeof clientFields> & {
+    brief: Brief;
+    id: string;
+    fav: boolean;
+    selected: number;
+    original: Result["kit"];
+    channel: string;
+    image?: string;
+    updatedAt: number;
+    logs: string[];
+  };
 export function origin(r: Result) {
   return r.mode === "live"
     ? r.model + " · " + (r.durationMs / 1000).toFixed(2) + "s"
@@ -66,7 +77,7 @@ function Logo() {
 export default function Page() {
   const [view, setView] = useState("Overview"),
     [light, setLight] = useState(false),
-    [projects, store] = useState<Project[]>([]),
+    [guestProjects, storeGuest] = useState<Project[]>([]),
     [id, select] = useState(""),
     [ready, init] = useState(false),
     [saved, save] = useState(false);
@@ -79,10 +90,15 @@ export default function Page() {
     [action, find] = useState(""),
     [error, fail] = useState(""),
     [enabled, live] = useState<boolean | null>(null);
+  const [help, showHelp] = useState(false);
+  const media = useRef(new Map<string, string>());
+  const writes = useRef(Promise.resolve());
   const [modal, setModal] = useState<{
     kind: "rename" | "delete" | "clear" | "reset" | "new" | "example";
     id?: string;
   } | null>(null);
+  const [retryUntil, retry] = useState(0);
+  const [storedDraft, draftSaved] = useState<Brief>();
   const [rename, setRename] = useState("");
   const [menu, setMenu] = useState(false);
   const [cancelRequest, setCancelRequest] = useState<AbortController | null>(
@@ -92,7 +108,59 @@ export default function Page() {
   const activeId = useRef("");
   const dialog = useRef<HTMLDialogElement>(null),
     toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const account = useAccount();
+  const owner = account.user?.id || "";
+  const cloud = useCloudProjects(account.client, owner);
+  const projects = owner ? cloud.projects : guestProjects;
+  const store = owner ? cloud.store : storeGuest;
+  const [accountOpen, showAccount] = useState(false);
+  const previousOwner = useRef("");
+  useEffect(() => {
+    if (previousOwner.current === owner) return;
+    previousOwner.current = owner;
+    generation.current?.abort();
+    if (owner) setBrief(blank());
+    else {
+      try {
+        const draft = localStorage.getItem("draft");
+        setBrief(
+          draft ? { ...JSON.parse(draft), length: "Detailed" } : blank(),
+        );
+      } catch {
+        setBrief(blank());
+      }
+    }
+    setModal(null);
+    if (!owner && location.hash.startsWith("#Editor")) go("Projects");
+  }, [owner]);
+  useEffect(() => {
+    if (account.error) showAccount(true);
+  }, [account.error]);
   const p = projects.find((x) => x.id === id);
+  const [attempted, validate] = useState(false);
+  const issues = attempted ? briefIssues(brief) : {};
+  function validation(field: keyof Brief) {
+    return {
+      "aria-invalid": !!issues[field],
+      "aria-describedby": issues[field] ? "issue-" + field : undefined,
+    };
+  }
+  function feedback(field: keyof Brief) {
+    return issues[field] ? (
+      <div className="field-error" id={"issue-" + field}>
+        {issues[field]}
+      </div>
+    ) : null;
+  }
+  const options = genres[brief.mode];
+  const [customGenre, customize] = useState(false);
+  const other = customGenre || !options.includes(brief.genre);
+  const initialPage = useRef(true);
+  function replaceBrief(value: Brief) {
+    customize(false);
+    validate(false);
+    setBrief(value);
+  }
   function toast(s: string) {
     notify(s);
     clearTimeout(toastTimer.current);
@@ -111,20 +179,50 @@ export default function Page() {
   }
   function start(i = 0) {
     generation.current?.abort();
-    setBrief(blank(!!i));
+    validate(false);
+    replaceBrief(blank(!!i));
     go("Studio");
   }
   useEffect(() => {
-    try {
-      const list = JSON.parse(localStorage.getItem(key) || "[]");
-      if (Array.isArray(list)) store(list);
-      setLight(localStorage.theme === "light");
-      activeId.current = localStorage.active || "";
-      select(activeId.current);
-      if (localStorage.draft) setBrief(JSON.parse(localStorage.draft));
-    } catch {
-      toast("Local storage unavailable or damaged.");
+    let active = true;
+    async function restore() {
+      try {
+        const list = JSON.parse(localStorage.getItem(key) || "[]");
+        if (Array.isArray(list)) {
+          const restored = await Promise.all(
+            list.map(async (old: Project) => {
+              const project = { ...clientFields(), ...migrateDate(old) };
+              if (!old.image) {
+                try {
+                  const image = await readImage(old.id);
+                  if (image) {
+                    media.current.set(old.id, image);
+                    project.image = image;
+                  }
+                } catch {
+                  if (active) toast("Thumbnail storage unavailable.");
+                }
+              }
+              return project;
+            }),
+          );
+          if (!active) return;
+          storeGuest(restored);
+        }
+        setLight(document.documentElement.classList.contains("light"));
+        activeId.current = localStorage.active || "";
+        select(activeId.current);
+        if (localStorage.draft)
+          setBrief({ ...JSON.parse(localStorage.draft), length: "Detailed" });
+      } catch {
+        toast("Local storage unavailable or damaged.");
+      }
+      if (active) {
+        route();
+        init(true);
+      }
     }
+    void restore();
     function route() {
       if (location.hash === "#inside") return;
       const next = workspaceRoute(location.hash, activeId.current);
@@ -136,8 +234,7 @@ export default function Page() {
       setView(next.page);
       setMenu(false);
     }
-    route();
-    init(true);
+
     fetch("/api/generate")
       .then((r) => r.json())
       .then((x) => live(x.enabled))
@@ -145,6 +242,7 @@ export default function Page() {
     window.addEventListener("popstate", route);
     window.addEventListener("hashchange", route);
     return () => {
+      active = false;
       window.removeEventListener("popstate", route);
       window.removeEventListener("hashchange", route);
       generation.current?.abort();
@@ -152,19 +250,95 @@ export default function Page() {
   }, []);
   useEffect(() => {
     if (!ready) return;
+    let current = true;
     save(false);
+    writes.current = writes.current.then(async () => {
+      const images = new Map<string, string>();
+      const changes = new Map<string, string | undefined>();
+      for (const project of guestProjects)
+        if (project.image) {
+          images.set(project.id, project.image);
+          if (media.current.get(project.id) !== project.image)
+            changes.set(project.id, project.image);
+        }
+      for (const id of media.current.keys())
+        if (!images.has(id)) changes.set(id, undefined);
+      try {
+        await writeImages(changes);
+        media.current = images;
+      } catch {
+        toast("Thumbnail storage failed. Changes are unsaved.");
+        return;
+      }
+      try {
+        localStorage.setItem(
+          key,
+          JSON.stringify(
+            guestProjects.map(({ image, ...metadata }) => metadata),
+          ),
+        );
+        if (current) save(true);
+      } catch {
+        toast("Storage full. Download your kit to keep changes.");
+      }
+    });
+    return () => {
+      current = false;
+    };
+  }, [guestProjects, ready]);
+  useEffect(() => {
+    if (!ready || owner || account.checking) return;
+    function flush() {
+      try {
+        localStorage.draft = JSON.stringify(brief);
+        draftSaved(brief);
+      } catch {
+        toast("Draft storage unavailable.");
+      }
+    }
+    const timer = setTimeout(flush, 400);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [brief, ready, owner, account.checking]);
+  useEffect(() => {
+    if (!ready) return;
+    document.documentElement.classList.toggle("light", light);
     try {
-      localStorage.setItem(key, JSON.stringify(projects));
       localStorage.active = id;
       localStorage.theme = light ? "light" : "dark";
-      localStorage.draft = JSON.stringify(brief);
-      save(true);
     } catch {
-      toast("Storage full. Download your kit to keep changes.");
+      toast("Preferences could not be saved.");
     }
-  }, [projects, light, id, ready, brief]);
+  }, [light, id, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    document.title =
+      (view === "Editor" ? p?.brief.name || "Projects" : view) + " — FRAME";
+    const initial = initialPage.current;
+    initialPage.current = false;
+    if (initial && view === "Overview") return;
+    const heading = document.querySelector("main h1") as HTMLElement | null;
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }, [view, ready, id, p?.brief.name]);
   useEffect(() => {
     function keyboard(e: KeyboardEvent) {
+      if (
+        e.key === "?" &&
+        !document.querySelector("dialog[open]") &&
+        !(e.target as HTMLElement).closest(
+          "input,textarea,select,[contenteditable]",
+        )
+      ) {
+        e.preventDefault();
+        showHelp(true);
+        return;
+      }
       if (
         !(e.ctrlKey || e.metaKey) ||
         document.querySelector("dialog[open]:not([aria-label=Commands])")
@@ -192,7 +366,11 @@ export default function Page() {
     }
   }, [cmd]);
   function update(project: Project) {
-    store((list) => list.map((x) => (x.id === project.id ? project : x)));
+    store((list) =>
+      list.map((x) =>
+        x.id === project.id ? { ...project, updatedAt: Date.now() } : x,
+      ),
+    );
   }
   function open(x: Project) {
     select(x.id);
@@ -206,8 +384,11 @@ export default function Page() {
   function create(b: Brief, r: Result) {
     add({
       ...r,
+      ...clientFields(),
+      logTimes: [Date.now()],
       brief: b,
       id: crypto.randomUUID(),
+      updatedAt: Date.now(),
       selected: 0,
       original: r.kit,
       fav: false,
@@ -216,6 +397,7 @@ export default function Page() {
     });
   }
   function demo(i: number) {
+    if (account.checking || (owner && !cloud.loaded)) return;
     const b = examples[i],
       existing = projects.find(
         (x) => x.mode === "sample" && x.brief.name === b.name,
@@ -234,11 +416,14 @@ export default function Page() {
         : AbortSignal.timeout(57000),
     });
     const data = await res.json();
-    if (data.error)
-      throw new Error(
-        data.error +
-          (data.retryAfter ? " Retry in " + data.retryAfter + "s." : ""),
+    if (res.status === 429)
+      retry(
+        Date.now() +
+          1000 *
+            (Number(data.retryAfter || res.headers.get("Retry-After")) || 60),
       );
+    else retry(0);
+    if (data.error) throw new Error(data.error);
     if (!data.kit) throw new Error("No release kit returned.");
     return data;
   }
@@ -261,10 +446,7 @@ export default function Page() {
       );
     } catch (e) {
       if (controller.signal.aborted) return;
-      fail(
-        (e instanceof Error ? e.message : "Connection failed.") +
-          " Check your brief or connection and try again.",
-      );
+      fail(generationError(e));
     } finally {
       generation.current = null;
       setCancelRequest(null);
@@ -273,6 +455,24 @@ export default function Page() {
   }
   const actions = [
     ...pages.map((page) => ({ name: page, run: () => go(page) })),
+    {
+      name: "Keyboard shortcuts",
+      run: () => {
+        palette(false);
+        showHelp(true);
+      },
+    },
+    ...(account.client
+      ? [
+          {
+            name: "Account",
+            run: () => {
+              palette(false);
+              showAccount(true);
+            },
+          },
+        ]
+      : []),
     { name: "New project", run: () => start() },
     { name: "Explore sample", run: () => demo(0) },
     {
@@ -289,7 +489,8 @@ export default function Page() {
   ];
   const home = view === "Overview",
     editor = view === "Editor" && p;
-  const shown = projects.filter(
+  const sorted = newestFirst(projects);
+  const shown = sorted.filter(
     (x) =>
       (filter === "All" ||
         filter === x.brief.mode ||
@@ -309,7 +510,11 @@ export default function Page() {
         >
           Skip to content
         </a>
-        <header className={home ? "overlay" : ""}>
+        <header
+          className={
+            (home ? "overlay " : "") + (account.client ? "has-account" : "")
+          }
+        >
           <button aria-label="FRAME home" onClick={() => go("Overview")}>
             <Logo />
           </button>
@@ -354,6 +559,16 @@ export default function Page() {
             >
               {light ? <Moon /> : <Sun />}
             </button>
+            {account.client && (
+              <button
+                className="account-trigger"
+                aria-label="Account"
+                title="Account"
+                onClick={() => showAccount(true)}
+              >
+                <UserRound />
+              </button>
+            )}
             {home ? (
               <button className="btn glass" onClick={() => go("Studio")}>
                 Enter Studio <ArrowUpRight />
@@ -395,7 +610,27 @@ export default function Page() {
           transition={{ duration: 0.22 }}
         >
           {home ? (
-            <Home start={start} open={demo} />
+            <Home
+              go={go}
+              start={start}
+              open={(index) => {
+                if (account.checking || (owner && !cloud.loaded))
+                  go("Projects");
+                else demo(index);
+              }}
+            />
+          ) : account.checking || (owner && !cloud.loaded) ? (
+            <div className="wrap">
+              <h1>Projects</h1>
+              <p role="status">
+                {account.checking ? "Checking account…" : cloud.status}
+              </p>
+              {!account.checking && (
+                <button className="btn" onClick={cloud.retry}>
+                  Retry loading
+                </button>
+              )}
+            </div>
           ) : editor ? (
             <Editor
               key={p.id}
@@ -403,27 +638,59 @@ export default function Page() {
               update={update}
               request={request}
               toast={toast}
-              saved={saved}
+              saveStatus={
+                owner ? cloud.status : saved ? "Saved locally" : "Unsaved"
+              }
+              retryUntil={retryUntil}
               back={() => {
-                setBrief(p.brief);
+                replaceBrief({ ...p.brief, length: "Detailed" });
+                validate(false);
                 go("Studio");
               }}
             />
           ) : view === "Studio" ? (
             <div className="wrap">
-              <small>01 / Creative brief</small>
-              <h1>
-                Idea Machine<span>.</span>
-              </h1>
+              <small>01 / FRAME Studio</small>
+              <h1>Creative brief</h1>
               <div className="studio">
                 <form
+                  noValidate
+                  aria-busy={busy}
                   className="panel"
                   onSubmit={(e) => {
                     e.preventDefault();
+                    validate(true);
+                    if (Object.keys(briefIssues(brief)).length) {
+                      const form = e.currentTarget;
+                      requestAnimationFrame(() =>
+                        form
+                          .querySelector<HTMLElement>('[aria-invalid="true"]')
+                          ?.focus(),
+                      );
+                      return;
+                    }
                     void generate();
                   }}
                 >
                   <fieldset disabled={busy}>
+                    <label className="template-picker">
+                      Start from a template
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const name = e.target.value;
+                          replaceBrief(templates[name]);
+                          toast(name + " brief loaded");
+                        }}
+                      >
+                        <option value="" disabled>
+                          Choose a starting point
+                        </option>
+                        {Object.keys(templates).map((name) => (
+                          <option key={name}>{name}</option>
+                        ))}
+                      </select>
+                    </label>
                     <div className="seg">
                       {modes.map((m, i) => (
                         <button
@@ -431,7 +698,8 @@ export default function Page() {
                           key={m}
                           aria-pressed={brief.mode === m}
                           onClick={() =>
-                            setBrief({
+                            brief.mode !== m &&
+                            replaceBrief({
                               ...brief,
                               mode: examples[i].mode,
                               genre: examples[i].genre,
@@ -449,12 +717,14 @@ export default function Page() {
                       <input
                         required
                         maxLength={80}
+                        {...validation("name")}
                         value={brief.name}
                         placeholder="Give your project a name"
                         onChange={(e) =>
                           setBrief({ ...brief, name: e.target.value })
                         }
                       />
+                      {feedback("name")}
                     </label>
                     <label>
                       Creative concept{" "}
@@ -464,11 +734,13 @@ export default function Page() {
                         maxLength={2000}
                         rows={5}
                         placeholder="Describe the story, sound, or feeling you want to capture…"
+                        {...validation("concept")}
                         value={brief.concept}
                         onChange={(e) =>
                           setBrief({ ...brief, concept: e.target.value })
                         }
                       />
+                      {feedback("concept")}
                     </label>
                     <button
                       className="link"
@@ -477,7 +749,7 @@ export default function Page() {
                         if (brief.name || brief.concept)
                           setModal({ kind: "example" });
                         else {
-                          setBrief(examples[+(brief.mode === "Music")]);
+                          replaceBrief(examples[+(brief.mode === "Music")]);
                           toast("Example brief loaded");
                         }
                       }}
@@ -485,57 +757,50 @@ export default function Page() {
                       <Sparkles /> Use example brief
                     </button>
                     <div className="grid sm:grid-cols-2 gap-x-5">
-                      {(["genre", "mood", "language", "length"] as const).map(
-                        (k, i) => (
-                          <label key={k}>
-                            {
-                              [
-                                "Genre",
-                                "Mood & tone",
-                                "Content language",
-                                "Description length",
-                              ][i]
+                      <label>
+                        Genre
+                        <select
+                          value={other ? "Other" : brief.genre}
+                          onChange={(e) => {
+                            const custom = e.target.value === "Other";
+                            customize(custom);
+                            setBrief({
+                              ...brief,
+                              genre: custom ? "" : e.target.value,
+                            });
+                          }}
+                        >
+                          {[...options, "Other"].map((v) => (
+                            <option key={v}>{v}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {other && (
+                        <label>
+                          Custom genre
+                          <input
+                            required
+                            {...validation("genre")}
+                            maxLength={60}
+                            value={brief.genre}
+                            onChange={(e) =>
+                              setBrief({ ...brief, genre: e.target.value })
                             }
-                            <select
-                              value={brief[k]}
-                              onChange={(e) =>
-                                setBrief({ ...brief, [k]: e.target.value })
-                              }
-                            >
-                              {[
-                                brief.mode === "Music"
-                                  ? [
-                                      "Electronic",
-                                      "Pop",
-                                      "Hip-hop",
-                                      "Ambient",
-                                      "Jazz",
-                                      "Rock",
-                                      "Indie",
-                                      "Classical",
-                                      "Other",
-                                    ]
-                                  : [
-                                      "Sci-fi",
-                                      "Drama",
-                                      "Thriller",
-                                      "Romance",
-                                      "Comedy",
-                                      "Documentary",
-                                      "Animation",
-                                      "Other",
-                                    ],
-                                [
-                                  "Cinematic",
-                                  "Dreamy",
-                                  "Dark",
-                                  "Emotional",
-                                  "Playful",
-                                  "Uplifting",
-                                  "Minimal",
-                                  "Energetic",
-                                ],
-                                [
+                          />
+                          {feedback("genre")}
+                        </label>
+                      )}
+                      {(["mood", "language"] as const).map((k, i) => (
+                        <label key={k}>
+                          {i ? "Content language" : "Mood & tone"}
+                          <select
+                            value={brief[k]}
+                            onChange={(e) =>
+                              setBrief({ ...brief, [k]: e.target.value })
+                            }
+                          >
+                            {(i
+                              ? [
                                   "English",
                                   "Hindi",
                                   "Spanish",
@@ -546,20 +811,35 @@ export default function Page() {
                                   "Portuguese",
                                   "Arabic",
                                   "Tamil",
-                                ],
-                                ["Short", "Detailed"],
-                              ][i].map((v) => (
-                                <option key={v}>{v}</option>
-                              ))}
-                            </select>
-                          </label>
-                        ),
-                      )}
+                                  "Telugu",
+                                  "Bengali",
+                                  "Marathi",
+                                  "Urdu",
+                                  "Indonesian",
+                                  "Turkish",
+                                ]
+                              : [
+                                  "Cinematic",
+                                  "Dreamy",
+                                  "Dark",
+                                  "Emotional",
+                                  "Playful",
+                                  "Uplifting",
+                                  "Minimal",
+                                  "Energetic",
+                                ]
+                            ).map((v) => (
+                              <option key={v}>{v}</option>
+                            ))}
+                          </select>
+                        </label>
+                      ))}
                     </div>
                     {(["audience", "keywords"] as const).map((k, i) => (
                       <label key={k}>
                         {i ? "Creative keywords (optional)" : "Target audience"}
                         <input
+                          {...validation(k)}
                           required={!i}
                           maxLength={i ? 200 : 160}
                           placeholder={
@@ -572,6 +852,7 @@ export default function Page() {
                             setBrief({ ...brief, [k]: e.target.value })
                           }
                         />
+                        {feedback(k)}
                       </label>
                     ))}
                     <div className="row mt-6">
@@ -612,6 +893,7 @@ export default function Page() {
                     </div>
                   )}
                   {error && <p role="alert">{error}</p>}
+                  <Retry until={retryUntil} />
                 </form>
                 <aside>
                   <button
@@ -641,18 +923,21 @@ export default function Page() {
                       {enabled
                         ? "Gemini access is verified when a generation succeeds."
                         : enabled === false
-                          ? "Live routing unavailable. Demo kits use local English templates."
+                          ? "Preview mode: outputs are local English templates."
                           : "Checking server settings…"}
                     </p>
                     <p>
-                      {saved ? "Draft saved locally" : "Draft unsaved"} · Ctrl /
-                      ⌘ + Enter to generate
+                      {storedDraft === brief
+                        ? "Draft saved locally"
+                        : "Draft unsaved"}{" "}
+                      · Ctrl / ⌘ + Enter to generate
                     </p>
                   </div>
+                  {owner && <p role="status">{cloud.status}</p>}
                   {projects.length > 0 && (
                     <div className="panel mt-5">
                       <small>Recent projects</small>
-                      {projects.slice(0, 4).map((x) => (
+                      {sorted.slice(0, 4).map((x) => (
                         <button
                           className="item"
                           key={x.id}
@@ -669,7 +954,8 @@ export default function Page() {
             </div>
           ) : (
             <div className="wrap">
-              <small>Local workspace</small>
+              <small>{owner ? "Account workspace" : "Local workspace"}</small>
+              {owner && <p role="status">{cloud.status}</p>}
               <h1>
                 Projects<span>.</span>
               </h1>
@@ -698,23 +984,26 @@ export default function Page() {
                 {shown.map((x) => (
                   <article className="panel" key={x.id}>
                     <button className="poster" onClick={() => open(x)}>
-                      <img
-                        loading="lazy"
-                        src={
-                          x.image ||
-                          (x.brief.mode === "Music"
-                            ? "/music.webp"
-                            : "/film.webp")
-                        }
-                        alt=""
-                      />
+                      <Thumbnail p={x} />
                       <span>
                         {x.brief.name}
-                        <small>{x.brief.mode}</small>
+                        <small className="mode-badge">{x.brief.mode}</small>
                       </span>
                       <ArrowUpRight />
                     </button>
                     <p>{origin(x)}</p>
+                    <div className="status">
+                      {x.updatedAt ? (
+                        <time dateTime={new Date(x.updatedAt).toISOString()}>
+                          Edited{" "}
+                          {new Date(x.updatedAt).toLocaleDateString(undefined, {
+                            dateStyle: "medium",
+                          })}
+                        </time>
+                      ) : (
+                        "Edit date unknown"
+                      )}
+                    </div>
                     <div className="row">
                       {[Star, Pencil, Copy, Trash2].map((Icon, i) => (
                         <button
@@ -740,6 +1029,7 @@ export default function Page() {
                                 {
                                   ...x,
                                   id: crypto.randomUUID(),
+                                  updatedAt: Date.now(),
                                   brief: {
                                     ...x.brief,
                                     name: x.brief.name.slice(0, 73) + " (copy)",
@@ -765,13 +1055,16 @@ export default function Page() {
                 <motion.div
                   initial={{ y: 8 }}
                   animate={{ y: 0 }}
-                  className="panel"
+                  className="panel flex flex-col items-start gap-4"
                 >
                   <h3>
                     {projects.length
                       ? "No matching projects"
                       : "Your first release starts here."}
                   </h3>
+                  <button className="btn" onClick={() => start()}>
+                    New project
+                  </button>
                   <button className="btn primary" onClick={() => demo(0)}>
                     Explore sample
                   </button>
@@ -789,6 +1082,71 @@ export default function Page() {
             </div>
           )}
         </motion.main>
+        {accountOpen && (
+          <StudioDialog title="Account" onClose={() => showAccount(false)}>
+            {account.error && <p role="alert">{account.error}</p>}
+            {account.checking ? (
+              <p role="status">Checking session…</p>
+            ) : owner ? (
+              <div className="account-actions">
+                <p>{account.user?.email}</p>
+                <p role="status">{cloud.status}</p>
+                {cloud.status.includes("failed") ||
+                cloud.status.startsWith("Could not") ? (
+                  <button className="btn" onClick={cloud.retry}>
+                    Retry sync
+                  </button>
+                ) : null}
+                {cloud.loaded &&
+                  guestProjects.some(
+                    (g) => !projects.some((p) => p.id === g.id),
+                  ) && (
+                    <button
+                      className="btn"
+                      onClick={() => cloud.importLocal(guestProjects)}
+                    >
+                      Import local projects
+                    </button>
+                  )}
+                <button className="btn" onClick={() => void account.signOut()}>
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <div className="account-actions">
+                <p>Sign in to access your projects on other devices.</p>
+                <button
+                  className="btn primary"
+                  onClick={() => void account.signIn()}
+                >
+                  Continue with Google
+                </button>
+              </div>
+            )}
+          </StudioDialog>
+        )}
+        {help && (
+          <StudioDialog
+            title="Keyboard shortcuts"
+            onClose={() => showHelp(false)}
+          >
+            {[
+              ["?", "Show shortcuts"],
+              ["Ctrl / ⌘ + K", "Command palette"],
+              ["Ctrl / ⌘ + Enter", "Generate from the brief"],
+              ["Ctrl / ⌘ + S", "Download TXT in the editor"],
+              ["Ctrl / ⌘ + Z", "Undo"],
+              ["Ctrl / ⌘ + Shift + Z", "Redo"],
+              ["← / → · Home / End", "Move between editor tabs"],
+              ["Esc", "Close a dialog"],
+            ].map(([keys, action]) => (
+              <div className="item" key={keys}>
+                <kbd>{keys}</kbd>
+                {action}
+              </div>
+            ))}
+          </StudioDialog>
+        )}
         {modal && (
           <StudioDialog
             title={
@@ -810,17 +1168,23 @@ export default function Page() {
                   store((list) =>
                     list.map((x) =>
                       x.id === modal.id
-                        ? { ...x, brief: { ...x.brief, name: rename.trim() } }
+                        ? {
+                            ...x,
+                            updatedAt: Date.now(),
+                            brief: { ...x.brief, name: rename.trim() },
+                          }
                         : x,
                     ),
                   );
                 if (modal.kind === "delete")
                   store((list) => list.filter((x) => x.id !== modal.id));
                 if (modal.kind === "clear") store([]);
-                if (modal.kind === "reset")
-                  setBrief(blank(brief.mode === "Music"));
+                if (modal.kind === "reset") {
+                  validate(false);
+                  replaceBrief(blank(brief.mode === "Music"));
+                }
                 if (modal.kind === "example")
-                  setBrief(examples[+(brief.mode === "Music")]);
+                  replaceBrief(examples[+(brief.mode === "Music")]);
                 if (modal.kind === "new") start();
                 setModal(null);
               }}

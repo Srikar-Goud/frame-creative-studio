@@ -86,7 +86,7 @@ export const examples: Brief[] = [
     mood: "Dreamy",
     audience: "Late-night listeners",
     language: "English",
-    length: "Short",
+    length: "Detailed",
     keywords: "midnight, synths",
   },
 ];
@@ -95,8 +95,8 @@ export const blank = (music = false): Brief => ({
   name: "",
   concept: "",
   keywords: "",
-  audience: "General audience",
-  genre: "Other",
+  audience: "",
+  genre: examples[+music].genre,
 });
 export function sample(b: Brief, instruction = "", version = 0): Kit {
   const film = b.mode === "Short film",

@@ -1,5 +1,16 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { Thumbnail, Preview } from "./artwork";
+import {
+  formatted,
+  platforms,
+  checkpoint,
+  preserve,
+  type Platform,
+} from "./publishing";
+import { wordDiff } from "./ux";
+import { Grow, Retry } from "./controls";
+import { fileStem, generationError } from "./ux";
 import { motion } from "motion/react";
 import { StudioDialog } from "./dialog";
 import { editorTabs, historyCheckpoint, type EditorTab } from "./ux";
@@ -8,9 +19,10 @@ import {
   Heart,
   Undo2,
   RotateCcw,
-  Smartphone,
-  Monitor,
-  Upload,
+  Redo2,
+  History,
+  Lock,
+  LockOpen,
   RefreshCw,
   ArrowLeft,
   Sparkles,
@@ -41,18 +53,22 @@ export function Editor({
   update,
   request,
   toast,
-  saved,
+  retryUntil,
+  saveStatus,
   back,
 }: {
   p: Project;
   update: (p: Project) => void;
   request: (body: Input) => Promise<Result>;
   toast: (s: string) => void;
-  saved: boolean;
+  retryUntil: number;
+  saveStatus: string;
   back: () => void;
 }) {
-  const [mobile, toggle] = useState(false),
-    [instruction, set] = useState(directions[0]),
+  const [history, drawer] = useState(false);
+  const future = useRef<Project[]>([]);
+  const [target, platform] = useState<Platform>("youtube");
+  const [instruction, set] = useState(directions[0]),
     [pending, show] = useState<Result | null>(null),
     [busy, wait] = useState(""),
     [error, fail] = useState(""),
@@ -75,21 +91,49 @@ export function Editor({
       now - group.current.time < 1000;
     past.current = historyCheckpoint(past.current, latest.current, sameGroup);
     group.current = field ? { field, time: now } : null;
-    const next = { ...latest.current, ...patch };
+    future.current = [];
+    const previous = latest.current;
+    const next = { ...previous, ...patch };
+    if (patch.kit && !sameGroup)
+      next.snapshots = checkpoint(previous.snapshots, {
+        kit: previous.kit,
+        selected: previous.selected,
+        at: now,
+      });
+    if (patch.logs)
+      next.logTimes = [
+        ...previous.logs.map((_, i) => previous.logTimes[i] || 0),
+        now,
+      ];
     latest.current = next;
     update(next);
   }
   function change(f: Field, value: string | string[]) {
     edit({ kit: { ...latest.current.kit, [f]: value } }, f);
   }
-  function undo() {
+  function travel(redo: boolean) {
     group.current = null;
-    const prev = past.current.pop();
-    if (prev) {
-      latest.current = prev;
-      update(prev);
-      toast("Change undone");
-    } else toast("Nothing to undo");
+    const from = redo ? future : past,
+      to = redo ? past : future;
+    const entry = from.current.pop();
+    if (!entry) {
+      toast(redo ? "Nothing to redo" : "Nothing to undo");
+      return;
+    }
+    const current = latest.current;
+    to.current.push(current);
+    const next = {
+      ...entry,
+      logs: current.logs,
+      logTimes: current.logTimes,
+      snapshots: current.snapshots,
+    };
+    latest.current = next;
+    update(next);
+    toast(redo ? "Change redone" : "Change undone");
+  }
+  function undo() {
+    travel(false);
   }
   function serialize(md = false) {
     return (
@@ -114,8 +158,11 @@ export function Editor({
     }
   }
   function download(ext: string) {
-    const text =
-      ext === "json"
+    const isPlatform = Object.hasOwn(platforms, ext);
+    if (isPlatform) platform(ext as Platform);
+    const text = isPlatform
+      ? formatted(k, p.selected, ext as Platform)
+      : ext === "json"
         ? JSON.stringify(
             {
               project: p.brief,
@@ -131,7 +178,8 @@ export function Editor({
     a.href = URL.createObjectURL(
       new Blob([text], { type: "text/plain;charset=utf-8" }),
     );
-    a.download = p.brief.name + "." + ext;
+    a.download =
+      fileStem(p.brief.name) + (isPlatform ? "-" + ext + ".txt" : "." + ext);
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast("Download started");
@@ -144,19 +192,20 @@ export function Editor({
         download("txt");
       }
       if (
-        e.key === "z" &&
+        e.key.toLowerCase() === "z" &&
         !["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName) &&
         !busy &&
         !pending
       ) {
         e.preventDefault();
-        undo();
+        travel(e.shiftKey);
       }
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
   async function refine(section?: Field) {
+    if (section && p.locked.includes(section)) return;
     wait(section || "director");
     fail("");
     try {
@@ -172,17 +221,17 @@ export function Editor({
           : await request(input);
       if (r.mode === "demo" && p.mode === "live") {
         toast("Gemini unavailable. Live copy preserved.");
-        fail(
-          (r.reason || "Unavailable") +
-            " Your live kit was kept. " +
-            (r.retryAfter ? "Retry in " + r.retryAfter + "s." : ""),
-        );
+        fail((r.reason || "Unavailable") + " Your live kit was kept. " + "");
         return;
       }
       if (r.mode !== "live") r.kit = localRevision(k, r.kit, section);
       if (section) {
         const kit = { ...latest.current.kit, [section]: r.kit[section] };
-        if (section === "titles" && r.mode === "live")
+        if (
+          section === "titles" &&
+          r.mode === "live" &&
+          !p.locked.includes("recommendation")
+        )
           kit.recommendation = r.kit.recommendation;
         edit({
           kit,
@@ -192,39 +241,30 @@ export function Editor({
       } else show(r);
     } catch (e) {
       toast("Refinement failed. Try again.");
-      fail(e instanceof Error ? e.message : "Unable to refine. Try again.");
+      fail(generationError(e));
     } finally {
       wait("");
     }
   }
-  async function upload(file?: File) {
-    if (!file) return;
-    try {
-      if (
-        file.size > 10000000 ||
-        !["image/png", "image/jpeg", "image/webp"].includes(file.type)
+  const changes = pending
+    ? fields.filter(
+        (f) =>
+          !p.locked.includes(f) && content(k, f) !== content(pending.kit, f),
       )
-        throw Error();
-      const bitmap = await createImageBitmap(file),
-        canvas = document.createElement("canvas");
-      canvas.width = 800;
-      canvas.height = 450;
-      const scale = Math.max(800 / bitmap.width, 450 / bitmap.height);
-      canvas
-        .getContext("2d")!
-        .drawImage(
-          bitmap,
-          (800 - bitmap.width * scale) / 2,
-          (450 - bitmap.height * scale) / 2,
-          bitmap.width * scale,
-          bitmap.height * scale,
-        );
-      bitmap.close();
-      edit({ image: canvas.toDataURL("image/webp", 0.8) });
-      toast("Thumbnail updated");
-    } catch {
-      toast("Choose a JPG, PNG or WebP under 10 MB.");
-    }
+    : [];
+  function decide(f: Field, accept: boolean) {
+    if (!pending || p.locked.includes(f)) return;
+    if (accept)
+      edit({
+        kit: { ...latest.current.kit, [f]: pending.kit[f] },
+        logs: [
+          ...latest.current.logs,
+          origin(pending) + " · Director · " + labels[f],
+        ],
+      });
+    if (changes.length === 1) show(null);
+    else if (!accept) show({ ...pending, kit: { ...pending.kit, [f]: k[f] } });
+    toast(accept ? "Section accepted" : "Section discarded");
   }
   return (
     <div className="wrap">
@@ -232,7 +272,9 @@ export function Editor({
         <button onClick={back}>
           <ArrowLeft /> Edit brief
         </button>
-        <span className="status">{saved ? "Saved locally" : "Unsaved"}</span>
+        <span className="status" role="status">
+          {saveStatus}
+        </span>
       </div>
       <h1 className="editor-title">{p.brief.name}</h1>
       <p className={"source generation-origin " + p.mode}>
@@ -245,32 +287,48 @@ export function Editor({
         </strong>{" "}
         {origin(p)}{" "}
         {p.mode === "demo" &&
-          [
-            p.reason,
-            p.retryAfter ? "Retry in " + p.retryAfter + "s." : "",
-            "Local English templates only.",
-          ].join(" ")}{" "}
+          [p.reason, "Local English templates only."].join(" ")}{" "}
         {p.mode === "sample" && "Local examples only. No quota used."}
       </p>
-      {p.logs.length > 1 && (
-        <details>
-          <summary>Generation history</summary>
-          {p.logs.map((s, i) => (
-            <p key={i}>{s}</p>
+      <Retry until={retryUntil} />
+      {history && (
+        <StudioDialog title="History" onClose={() => drawer(false)}>
+          <h3>Kit snapshots</h3>
+          {!p.snapshots.length && (
+            <p>Previous versions appear here when you edit your kit.</p>
+          )}
+          {p.snapshots.map((entry, i) => (
+            <div className="item" key={i}>
+              <div>
+                <small>{new Date(entry.at).toLocaleString()}</small>
+                {entry.kit.titles[entry.selected]}
+              </div>
+              <button
+                className="btn"
+                onClick={() => {
+                  edit({ kit: entry.kit, selected: entry.selected });
+                  drawer(false);
+                  toast("Snapshot restored");
+                }}
+              >
+                Restore
+              </button>
+            </div>
           ))}
-        </details>
+          <h3 className="mt-6">Generation history</h3>
+          {p.logs.map((log, i) => (
+            <p key={i}>
+              <small>
+                {p.logTimes[i]
+                  ? new Date(p.logTimes[i]).toLocaleString()
+                  : "Date unknown"}
+              </small>
+              {log}
+            </p>
+          ))}
+        </StudioDialog>
       )}
-      <div className="flex gap-3 flex-wrap my-6">
-        <a
-          className="btn mobile"
-          href="#preview"
-          onClick={(e) => {
-            e.preventDefault();
-            setTab("Preview");
-          }}
-        >
-          Preview
-        </a>
+      <div className="kit-actions flex gap-3 flex-wrap my-6">
         <button className="btn primary" onClick={() => copy(serialize())}>
           <Copy /> Copy kit
         </button>
@@ -282,6 +340,10 @@ export function Editor({
         >
           <Undo2 /> Undo
         </button>
+        <button className="btn" disabled={!!busy} onClick={() => travel(true)}>
+          <Redo2 />
+          Redo
+        </button>
         <button
           className="btn"
           disabled={!!busy}
@@ -292,6 +354,10 @@ export function Editor({
           <RotateCcw />
           Reset kit
         </button>
+        <button className="btn" disabled={!!busy} onClick={() => drawer(true)}>
+          <History />
+          History
+        </button>
         <label className="export-select">
           <Download />
           <span className="sr-only">Download format</span>
@@ -299,7 +365,9 @@ export function Editor({
             aria-label="Download format"
             value=""
             onChange={(e) => {
-              if (e.target.value) download(e.target.value);
+              if (e.target.value === "copy")
+                void copy(formatted(k, p.selected, target));
+              else if (e.target.value) download(e.target.value);
             }}
           >
             <option value="" disabled>
@@ -308,8 +376,17 @@ export function Editor({
             <option value="txt">Text (.txt)</option>
             <option value="md">Markdown (.md)</option>
             <option value="json">JSON (.json)</option>
+            {Object.entries(platforms).map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+            <option value="copy">Copy formatted</option>
           </select>
         </label>
+      </div>
+      <div className="export-hint status">
+        Ctrl/⌘+S downloads a TXT file. Copy formatted uses {platforms[target]}.
       </div>
       {error && (
         <p className="failure" role="alert">
@@ -368,6 +445,11 @@ export function Editor({
       >
         {tab !== "Preview" && (
           <fieldset disabled={!!busy} className="min-w-0">
+            {tab === "Artwork" && (
+              <section className="panel composer mb-4">
+                <Thumbnail p={p} compose edit={edit} toast={toast} />
+              </section>
+            )}
             {fields
               .filter((f) => (editorTabs[tab] as readonly string[]).includes(f))
               .map((f, i) => (
@@ -383,6 +465,26 @@ export function Editor({
                     <div className="flex gap-4">
                       <button
                         className="icon-action"
+                        title={
+                          p.locked.includes(f)
+                            ? "Unlock section"
+                            : "Lock against generation and reset"
+                        }
+                        aria-label={"Lock " + labels[f]}
+                        aria-pressed={p.locked.includes(f)}
+                        onClick={() =>
+                          edit({
+                            locked: p.locked.includes(f)
+                              ? p.locked.filter((x) => x !== f)
+                              : [...p.locked, f],
+                          })
+                        }
+                      >
+                        {p.locked.includes(f) ? <Lock /> : <LockOpen />}
+                      </button>
+                      <button
+                        className="icon-action"
+                        disabled={p.locked.includes(f)}
                         aria-label={"Regenerate " + labels[f]}
                         title={"Regenerate " + labels[f]}
                         onClick={() => refine(f)}
@@ -404,7 +506,7 @@ export function Editor({
                   {busy === f && <div className="loader" />}
                   {f === "titles" ? (
                     k.titles.map((title, j) => (
-                      <div key={j} className="row mt-3">
+                      <div key={j} className="row mt-3 title-row">
                         <button
                           title="Use this title"
                           aria-label={"Use title " + (j + 1) + " in preview"}
@@ -417,7 +519,14 @@ export function Editor({
                           />
                         </button>
                         <div className="grow min-w-0">
-                          <input
+                          <Grow
+                            onKeyDown={(e) => {
+                              if (
+                                e.key === "Enter" &&
+                                !e.nativeEvent.isComposing
+                              )
+                                e.preventDefault();
+                            }}
                             aria-label={"Title " + (j + 1)}
                             value={title}
                             maxLength={100}
@@ -425,7 +534,9 @@ export function Editor({
                               change(
                                 f,
                                 k.titles.map((x, index) =>
-                                  index === j ? e.target.value : x,
+                                  index === j
+                                    ? e.target.value.replace(/[\r\n]+/g, " ")
+                                    : x,
                                 ),
                               )
                             }
@@ -437,7 +548,11 @@ export function Editor({
                                 ? "AI recommendation · "
                                 : "Suggested · "
                               : ""}
-                            {title.length}/100
+                            <span
+                              className={title.length > 60 ? "over-limit" : ""}
+                            >
+                              {title.length}/100 · ~60 visible in search
+                            </span>
                           </div>
                         </div>
                         <button
@@ -471,7 +586,7 @@ export function Editor({
                         ))}
                       </div>
                       <form
-                        className="row"
+                        className="row hashtag-form"
                         onSubmit={(e) => {
                           e.preventDefault();
                           const t = "#" + tag.replace(/[\s#]/g, "");
@@ -488,14 +603,18 @@ export function Editor({
                           value={tag}
                           onChange={(e) => type(e.target.value)}
                         />
-                        <button title="Add hashtag">
+                        <button
+                          className="icon-action"
+                          aria-label="Add hashtag"
+                          title="Add hashtag"
+                        >
                           <Plus />
                         </button>
                       </form>
                     </>
                   ) : (
                     <>
-                      <textarea
+                      <Grow
                         aria-label={labels[f]}
                         rows={f === "detailed" ? 9 : 3}
                         maxLength={f === "short" ? 600 : 5000}
@@ -555,7 +674,7 @@ export function Editor({
                 )}
               </select>
               {p.mode === "live" && (
-                <textarea
+                <Grow
                   rows={2}
                   maxLength={500}
                   aria-label="Instruction"
@@ -574,32 +693,7 @@ export function Editor({
             </div>
           )}
           <div id="preview" className="panel preview">
-            <div className="row">
-              <h3>Release preview</h3>
-              <button
-                className="icon-action"
-                aria-label={
-                  mobile ? "Show desktop preview" : "Show mobile preview"
-                }
-                title="Toggle mobile preview"
-                onClick={() => toggle(!mobile)}
-              >
-                {mobile ? <Monitor /> : <Smartphone />}
-              </button>
-            </div>
-            <motion.div layout className={"screen " + (mobile ? "phone" : "")}>
-              <img
-                alt="Release thumbnail"
-                src={
-                  p.image ||
-                  (p.brief.mode === "Music" ? "/music.webp" : "/film.webp")
-                }
-              />
-              <h3>{k.titles[p.selected]}</h3>
-              <b>{p.channel}</b>
-              <p>{k[length]}</p>
-              <span>{k.hashtags.join(" ")}</span>
-            </motion.div>
+            <Preview p={p} description={k[length]} />
             <div className="seg">
               {(["short", "detailed"] as const).map((x) => (
                 <button
@@ -619,16 +713,6 @@ export function Editor({
                 onChange={(e) => edit({ channel: e.target.value }, "channel")}
               />
             </label>
-            <label className="btn">
-              <Upload />
-              Upload thumbnail
-              <input
-                className="sr-only"
-                type="file"
-                accept="image/png,image/webp,image/jpeg"
-                onChange={(e) => upload(e.target.files?.[0])}
-              />
-            </label>
           </div>
         </aside>
       </div>
@@ -638,8 +722,8 @@ export function Editor({
           onClose={() => setReset(false)}
         >
           <p>
-            Your edited release copy will be replaced with the original. You can
-            undo this action.
+            Your unlocked release copy will be replaced with the original. You
+            can undo this action.
           </p>
           <div className="row dialog-actions">
             <button className="btn" onClick={() => setReset(false)}>
@@ -648,7 +732,10 @@ export function Editor({
             <button
               className="btn primary"
               onClick={() => {
-                edit({ kit: p.original, selected: 0 });
+                edit({
+                  kit: preserve(p.kit, p.original, p.locked),
+                  selected: p.locked.includes("titles") ? p.selected : 0,
+                });
                 setReset(false);
                 toast("Original copy restored");
               }}
@@ -663,43 +750,36 @@ export function Editor({
           <div>
             <small>{origin(pending)}</small>
 
-            {fields
-              .filter((f) => content(k, f) !== content(pending.kit, f))
-              .map((f) => (
-                <div key={f} className="my-5">
-                  <b>{labels[f]}</b>
-                  <div className="revision-before">
-                    <small>Before</small>
-                    <p className="whitespace-pre-wrap">{content(k, f)}</p>
-                  </div>
-                  <div className="revision-after">
-                    <small>Proposed</small>
-                    <p className="whitespace-pre-wrap">
-                      {content(pending.kit, f)}
-                    </p>
-                  </div>
+            {!changes.length && <p>No changes suggested.</p>}
+            {changes.map((f) => (
+              <section key={f} className="review">
+                <h3>{labels[f]}</h3>
+                <p className="whitespace-pre-wrap">
+                  {wordDiff(content(k, f), content(pending.kit, f)).map(
+                    ({ kind, text }, i) =>
+                      kind === "add" ? (
+                        <ins key={i}>{text}</ins>
+                      ) : kind === "remove" ? (
+                        <del key={i}>{text}</del>
+                      ) : (
+                        text
+                      ),
+                  )}
+                </p>
+                <div className="row">
+                  <button className="btn" onClick={() => decide(f, false)}>
+                    Discard
+                  </button>
+                  <button
+                    className="btn primary"
+                    onClick={() => decide(f, true)}
+                  >
+                    <Check />
+                    Accept
+                  </button>
                 </div>
-              ))}
-            <div className="row">
-              <button onClick={() => show(null)}>Discard</button>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  edit({
-                    kit: pending.kit,
-                    logs: [
-                      ...latest.current.logs,
-                      origin(pending) + " · Director",
-                    ],
-                  });
-                  show(null);
-                  toast("Changes applied");
-                }}
-              >
-                <Check />
-                Accept changes
-              </button>
-            </div>
+              </section>
+            ))}
           </div>
         </StudioDialog>
       )}
