@@ -29,3 +29,24 @@ export function historyCheckpoint<T>(
 ) {
   return sameGroup ? history : [...history.slice(-49), previous];
 }
+
+export function fileStem(name: string) {
+  return (
+    Array.from(name.replace(/[\\/:*?"<>|\p{Cc}]/gu, "-").trim())
+      .slice(0, 80)
+      .join("")
+      .trimEnd() || "frame-kit"
+  );
+}
+export function generationError(error: unknown) {
+  const network =
+    error instanceof TypeError ||
+    (error instanceof Error && error.name === "TimeoutError");
+  return (
+    (error instanceof Error ? error.message : "Generation failed.") +
+    (network ? " Check your brief or connection and try again." : "")
+  );
+}
+export function remaining(until: number, now: number) {
+  return Math.max(0, Math.ceil((until - now) / 1000));
+}

@@ -45,16 +45,14 @@ export function Home({
               scrub: true,
             },
           });
-          gsap.utils
-            .toArray<HTMLElement>(".reveal")
-            .forEach((el) =>
-              gsap.from(el, {
-                y: 45,
-                opacity: 0,
-                duration: 0.85,
-                scrollTrigger: { trigger: el, start: "top 96%", once: true },
-              }),
-            );
+          gsap.utils.toArray<HTMLElement>(".reveal").forEach((el) =>
+            gsap.from(el, {
+              y: 45,
+              opacity: 0,
+              duration: 0.85,
+              scrollTrigger: { trigger: el, start: "top 96%", once: true },
+            }),
+          );
         }, root);
         cleanup = () => ctx.revert();
       },

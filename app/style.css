@@ -36,6 +36,7 @@
     15px/1.5 Inter,
     sans-serif;
 }
+html.light .app,
 .light {
   --base: #f5f4ee;
   --surface: #fff;
@@ -84,7 +85,7 @@ button:disabled {
 :focus-visible,
 label:has(:focus-visible) {
   outline: 2px solid var(--accent);
-  outline-offset: 4px;
+  outline-offset: 2px;
 }
 .lucide {
   width: 19px;
@@ -523,7 +524,6 @@ input:focus,
 textarea:focus,
 select:focus {
   border-color: var(--accent);
-  outline: none;
 }
 textarea {
   display: block;
@@ -1042,5 +1042,75 @@ main:focus {
 @media (max-width: 640px) {
   .mobile-navigation {
     top: 72px;
+  }
+}
+.seg button {
+  white-space: nowrap;
+}
+.editor-grid textarea {
+  max-height: 60vh;
+  overflow: auto;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+.editor-grid .panel .row.hashtag-form {
+  flex-wrap: nowrap;
+}
+.hashtag-form input,
+.export-select select {
+  min-width: 0;
+}
+.export-select select {
+  width: 90px;
+}
+header button,
+main button:where(:not(.chip, .icon-action)) {
+  min-height: 24px;
+}
+main .icon-action {
+  min-height: 44px;
+}
+@media (pointer: coarse) {
+  header button,
+  main button:where(:not(.chip, .icon-action)) {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  header .gap-4 {
+    gap: 2px;
+  }
+}
+@media (max-width: 640px) {
+  .kit-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .kit-actions > * {
+    justify-content: center;
+    min-width: 0;
+  }
+  .editor-tabs {
+    gap: 0;
+    padding-inline: var(--pad);
+  }
+  .editor-tabs button {
+    padding-inline: 3px;
+    font-size: 13px;
+  }
+  .editor-grid .title-row {
+    display: grid;
+    grid-template-columns: 44px 1fr 44px;
+    gap: 0;
+  }
+  .title-row .grow {
+    grid-row: 1;
+    grid-column: 1/-1;
+  }
+  .title-row button:last-child {
+    grid-column: 3;
+  }
+  .editor-grid .row.title-row .icon-action {
+    min-width: 44px;
   }
 }

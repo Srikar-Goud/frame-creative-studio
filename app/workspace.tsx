@@ -23,7 +23,8 @@ import {
 import { Home } from "./home";
 import { Editor } from "./editor";
 import { StudioDialog } from "./dialog";
-import { workspaceRoute } from "./ux";
+import { Retry } from "./controls";
+import { workspaceRoute, generationError } from "./ux";
 import { blank, examples, sample, Brief, Result, Input } from "./data";
 
 export type Project = Result & {
@@ -83,6 +84,8 @@ export default function Page() {
     kind: "rename" | "delete" | "clear" | "reset" | "new" | "example";
     id?: string;
   } | null>(null);
+  const [retryUntil, retry] = useState(0);
+  const [storedDraft, draftSaved] = useState<Brief>();
   const [rename, setRename] = useState("");
   const [menu, setMenu] = useState(false);
   const [cancelRequest, setCancelRequest] = useState<AbortController | null>(
@@ -118,7 +121,7 @@ export default function Page() {
     try {
       const list = JSON.parse(localStorage.getItem(key) || "[]");
       if (Array.isArray(list)) store(list);
-      setLight(localStorage.theme === "light");
+      setLight(document.documentElement.classList.contains("light"));
       activeId.current = localStorage.active || "";
       select(activeId.current);
       if (localStorage.draft) setBrief(JSON.parse(localStorage.draft));
@@ -152,17 +155,51 @@ export default function Page() {
   }, []);
   useEffect(() => {
     if (!ready) return;
-    save(false);
     try {
       localStorage.setItem(key, JSON.stringify(projects));
-      localStorage.active = id;
-      localStorage.theme = light ? "light" : "dark";
-      localStorage.draft = JSON.stringify(brief);
       save(true);
     } catch {
+      save(false);
       toast("Storage full. Download your kit to keep changes.");
     }
-  }, [projects, light, id, ready, brief]);
+  }, [projects, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    function flush() {
+      try {
+        localStorage.draft = JSON.stringify(brief);
+        draftSaved(brief);
+      } catch {
+        toast("Draft storage unavailable.");
+      }
+    }
+    const timer = setTimeout(flush, 400);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", flush);
+    };
+  }, [brief, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    document.documentElement.classList.toggle("light", light);
+    try {
+      localStorage.active = id;
+      localStorage.theme = light ? "light" : "dark";
+    } catch {
+      toast("Preferences could not be saved.");
+    }
+  }, [light, id, ready]);
+  useEffect(() => {
+    if (!ready) return;
+    document.title =
+      (view === "Editor" ? p?.brief.name || "Projects" : view) + " — FRAME";
+    const heading = document.querySelector("main h1") as HTMLElement | null;
+    if (heading) {
+      heading.tabIndex = -1;
+      heading.focus({ preventScroll: true });
+    }
+  }, [view, ready, id]);
   useEffect(() => {
     function keyboard(e: KeyboardEvent) {
       if (
@@ -234,11 +271,14 @@ export default function Page() {
         : AbortSignal.timeout(57000),
     });
     const data = await res.json();
-    if (data.error)
-      throw new Error(
-        data.error +
-          (data.retryAfter ? " Retry in " + data.retryAfter + "s." : ""),
+    if (res.status === 429)
+      retry(
+        Date.now() +
+          1000 *
+            (Number(data.retryAfter || res.headers.get("Retry-After")) || 60),
       );
+    else retry(0);
+    if (data.error) throw new Error(data.error);
     if (!data.kit) throw new Error("No release kit returned.");
     return data;
   }
@@ -261,10 +301,7 @@ export default function Page() {
       );
     } catch (e) {
       if (controller.signal.aborted) return;
-      fail(
-        (e instanceof Error ? e.message : "Connection failed.") +
-          " Check your brief or connection and try again.",
-      );
+      fail(generationError(e));
     } finally {
       generation.current = null;
       setCancelRequest(null);
@@ -404,6 +441,7 @@ export default function Page() {
               request={request}
               toast={toast}
               saved={saved}
+              retryUntil={retryUntil}
               back={() => {
                 setBrief(p.brief);
                 go("Studio");
@@ -417,6 +455,7 @@ export default function Page() {
               </h1>
               <div className="studio">
                 <form
+                  aria-busy={busy}
                   className="panel"
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -431,6 +470,7 @@ export default function Page() {
                           key={m}
                           aria-pressed={brief.mode === m}
                           onClick={() =>
+                            brief.mode !== m &&
                             setBrief({
                               ...brief,
                               mode: examples[i].mode,
@@ -612,6 +652,7 @@ export default function Page() {
                     </div>
                   )}
                   {error && <p role="alert">{error}</p>}
+                  <Retry until={retryUntil} />
                 </form>
                 <aside>
                   <button
@@ -645,8 +686,10 @@ export default function Page() {
                           : "Checking server settings…"}
                     </p>
                     <p>
-                      {saved ? "Draft saved locally" : "Draft unsaved"} · Ctrl /
-                      ⌘ + Enter to generate
+                      {storedDraft === brief
+                        ? "Draft saved locally"
+                        : "Draft unsaved"}{" "}
+                      · Ctrl / ⌘ + Enter to generate
                     </p>
                   </div>
                   {projects.length > 0 && (
@@ -765,13 +808,16 @@ export default function Page() {
                 <motion.div
                   initial={{ y: 8 }}
                   animate={{ y: 0 }}
-                  className="panel"
+                  className="panel flex flex-col items-start gap-4"
                 >
                   <h3>
                     {projects.length
                       ? "No matching projects"
                       : "Your first release starts here."}
                   </h3>
+                  <button className="btn" onClick={() => start()}>
+                    New project
+                  </button>
                   <button className="btn primary" onClick={() => demo(0)}>
                     Explore sample
                   </button>

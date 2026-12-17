@@ -1,5 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { Grow, Retry } from "./controls";
+import { fileStem, generationError } from "./ux";
 import { motion } from "motion/react";
 import { StudioDialog } from "./dialog";
 import { editorTabs, historyCheckpoint, type EditorTab } from "./ux";
@@ -41,6 +43,7 @@ export function Editor({
   update,
   request,
   toast,
+  retryUntil,
   saved,
   back,
 }: {
@@ -48,6 +51,7 @@ export function Editor({
   update: (p: Project) => void;
   request: (body: Input) => Promise<Result>;
   toast: (s: string) => void;
+  retryUntil: number;
   saved: boolean;
   back: () => void;
 }) {
@@ -131,7 +135,7 @@ export function Editor({
     a.href = URL.createObjectURL(
       new Blob([text], { type: "text/plain;charset=utf-8" }),
     );
-    a.download = p.brief.name + "." + ext;
+    a.download = fileStem(p.brief.name) + "." + ext;
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast("Download started");
@@ -172,11 +176,7 @@ export function Editor({
           : await request(input);
       if (r.mode === "demo" && p.mode === "live") {
         toast("Gemini unavailable. Live copy preserved.");
-        fail(
-          (r.reason || "Unavailable") +
-            " Your live kit was kept. " +
-            (r.retryAfter ? "Retry in " + r.retryAfter + "s." : ""),
-        );
+        fail((r.reason || "Unavailable") + " Your live kit was kept. " + "");
         return;
       }
       if (r.mode !== "live") r.kit = localRevision(k, r.kit, section);
@@ -192,7 +192,7 @@ export function Editor({
       } else show(r);
     } catch (e) {
       toast("Refinement failed. Try again.");
-      fail(e instanceof Error ? e.message : "Unable to refine. Try again.");
+      fail(generationError(e));
     } finally {
       wait("");
     }
@@ -245,13 +245,10 @@ export function Editor({
         </strong>{" "}
         {origin(p)}{" "}
         {p.mode === "demo" &&
-          [
-            p.reason,
-            p.retryAfter ? "Retry in " + p.retryAfter + "s." : "",
-            "Local English templates only.",
-          ].join(" ")}{" "}
+          [p.reason, "Local English templates only."].join(" ")}{" "}
         {p.mode === "sample" && "Local examples only. No quota used."}
       </p>
+      <Retry until={retryUntil} />
       {p.logs.length > 1 && (
         <details>
           <summary>Generation history</summary>
@@ -260,17 +257,7 @@ export function Editor({
           ))}
         </details>
       )}
-      <div className="flex gap-3 flex-wrap my-6">
-        <a
-          className="btn mobile"
-          href="#preview"
-          onClick={(e) => {
-            e.preventDefault();
-            setTab("Preview");
-          }}
-        >
-          Preview
-        </a>
+      <div className="kit-actions flex gap-3 flex-wrap my-6">
         <button className="btn primary" onClick={() => copy(serialize())}>
           <Copy /> Copy kit
         </button>
@@ -404,7 +391,7 @@ export function Editor({
                   {busy === f && <div className="loader" />}
                   {f === "titles" ? (
                     k.titles.map((title, j) => (
-                      <div key={j} className="row mt-3">
+                      <div key={j} className="row mt-3 title-row">
                         <button
                           title="Use this title"
                           aria-label={"Use title " + (j + 1) + " in preview"}
@@ -417,7 +404,14 @@ export function Editor({
                           />
                         </button>
                         <div className="grow min-w-0">
-                          <input
+                          <Grow
+                            onKeyDown={(e) => {
+                              if (
+                                e.key === "Enter" &&
+                                !e.nativeEvent.isComposing
+                              )
+                                e.preventDefault();
+                            }}
                             aria-label={"Title " + (j + 1)}
                             value={title}
                             maxLength={100}
@@ -425,7 +419,9 @@ export function Editor({
                               change(
                                 f,
                                 k.titles.map((x, index) =>
-                                  index === j ? e.target.value : x,
+                                  index === j
+                                    ? e.target.value.replace(/[\r\n]+/g, " ")
+                                    : x,
                                 ),
                               )
                             }
@@ -471,7 +467,7 @@ export function Editor({
                         ))}
                       </div>
                       <form
-                        className="row"
+                        className="row hashtag-form"
                         onSubmit={(e) => {
                           e.preventDefault();
                           const t = "#" + tag.replace(/[\s#]/g, "");
@@ -488,14 +484,18 @@ export function Editor({
                           value={tag}
                           onChange={(e) => type(e.target.value)}
                         />
-                        <button title="Add hashtag">
+                        <button
+                          className="icon-action"
+                          aria-label="Add hashtag"
+                          title="Add hashtag"
+                        >
                           <Plus />
                         </button>
                       </form>
                     </>
                   ) : (
                     <>
-                      <textarea
+                      <Grow
                         aria-label={labels[f]}
                         rows={f === "detailed" ? 9 : 3}
                         maxLength={f === "short" ? 600 : 5000}
@@ -555,7 +555,7 @@ export function Editor({
                 )}
               </select>
               {p.mode === "live" && (
-                <textarea
+                <Grow
                   rows={2}
                   maxLength={500}
                   aria-label="Instruction"

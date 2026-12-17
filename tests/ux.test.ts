@@ -34,3 +34,13 @@ test("typing groups retain initial undo checkpoint and history is bounded", () =
     50,
   );
 });
+import { fileStem, generationError, remaining } from "../app/ux";
+test("file stems and retries", () => {
+  assert.equal(fileStem(' a\\/:*?"<>|\x01\x7f '), "a-----------");
+  assert.equal(fileStem(" "), "frame-kit");
+  assert.equal(fileStem("a".repeat(100)).length, 80);
+  assert.equal(generationError(new Error("Quota")), "Quota");
+  assert.match(generationError(new TypeError("Failed to fetch")), /connection/);
+  assert.equal(remaining(1500, 300), 2);
+  assert.equal(remaining(100, 200), 0);
+});

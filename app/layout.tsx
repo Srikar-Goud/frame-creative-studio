@@ -3,6 +3,7 @@ export const metadata = {
   title: "FRAME — Creative Intelligence Studio",
   description:
     "Build a YouTube release kit for your next film or music project.",
+  twitter: { card: "summary_large_image" },
   openGraph: {
     title: "FRAME — Creative Intelligence Studio",
     description: "From creative concept to release kit.",
@@ -17,7 +18,14 @@ export const metadata = {
 };
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(()=>{let light=matchMedia('(prefers-color-scheme:light)').matches;try{if(localStorage.theme)light=localStorage.theme==='light'}catch{}document.documentElement.classList.toggle('light',light)})()`,
+          }}
+        />
+      </head>
       <body>{children}</body>
     </html>
   );
