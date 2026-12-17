@@ -836,3 +836,211 @@ dialog::backdrop {
     display: inline-flex;
   }
 }
+
+/* Studio interaction polish */
+.skip-link {
+  position: fixed;
+  left: 16px;
+  top: 10px;
+  z-index: 100;
+  padding: 12px;
+  background: var(--surface);
+  color: var(--fg);
+  border-radius: 9px;
+  transform: translateY(-180%);
+}
+.skip-link:focus {
+  transform: translateY(0);
+}
+main:focus {
+  outline: none;
+}
+.icon-action {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 10px;
+}
+.icon-action:hover {
+  background: var(--border);
+}
+.mobile-menu-button {
+  display: none;
+}
+.mobile-navigation {
+  display: none;
+}
+.editor-title {
+  font-size: clamp(32px, 4vw, 58px) !important;
+  margin-bottom: 12px !important;
+}
+.editor-tabs {
+  display: flex;
+  gap: 6px;
+  margin: 0 0 24px;
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.editor-tabs button {
+  position: relative;
+  padding: 13px 20px;
+  min-height: 44px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.editor-tabs button[aria-selected="true"] {
+  color: var(--accent);
+}
+.tab-indicator {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 2px;
+}
+.editor-grid.preview-only {
+  grid-template-columns: minmax(0, 680px);
+  justify-content: center;
+}
+.editor-grid.preview-only .preview {
+  position: static;
+}
+.editor-grid .panel .row {
+  flex-wrap: wrap;
+}
+.editor-grid .row.mt-3 {
+  flex-wrap: nowrap;
+}
+.editor-grid .row .flex {
+  gap: 4px;
+}
+.export-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 30px;
+}
+.export-select select {
+  padding: 10px 4px;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  font-size: 14px;
+}
+.generation-origin strong {
+  display: inline-block;
+  border: 1px solid currentColor;
+  border-radius: 20px;
+  padding: 3px 9px;
+  margin-right: 6px;
+  font-size: 11px;
+}
+.generation-origin.demo,
+.generation-origin.sample {
+  color: var(--gold);
+}
+.generation-state p {
+  margin: 8px 0;
+}
+.studio-dialog {
+  width: min(640px, 94vw);
+}
+.dialog-heading {
+  margin-bottom: 16px;
+}
+.dialog-actions {
+  margin-top: 24px;
+}
+.revision-before,
+.revision-after {
+  border: 1px solid var(--border);
+  padding: 12px;
+  border-radius: 10px;
+  margin-top: 8px;
+}
+.revision-after {
+  border-color: var(--accent);
+}
+@media (max-width: 950px) {
+  .mobile-menu-button {
+    display: inline-flex;
+  }
+  .mobile-navigation {
+    display: flex;
+    position: relative;
+    left: auto;
+    transform: none;
+    gap: 8px;
+    padding: 12px var(--pad);
+    justify-content: space-around;
+    background: var(--surface);
+    z-index: 11;
+  }
+  .mobile-navigation button {
+    min-height: 44px;
+  }
+  .mobile-navigation [aria-current="page"] {
+    color: var(--accent);
+  }
+  .editor-sidebar .preview {
+    display: none;
+  }
+  .editor-sidebar.artwork-active .preview,
+  .preview-only .editor-sidebar .preview {
+    display: block;
+  }
+  .editor-tabs {
+    margin-inline: calc(-1 * var(--pad));
+    padding-inline: var(--pad);
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    background: var(--base);
+  }
+  .editor-tabs button {
+    padding-inline: 13px;
+    flex: 1;
+  }
+  .editor-grid .panel .row h3 {
+    min-width: 0;
+  }
+}
+@media (max-width: 420px) {
+  header .gap-4 > button[aria-label="Command palette"] {
+    display: none;
+  }
+  .hero h1 {
+    font-size: clamp(48px, 17vw, 72px);
+  }
+  .sceneFoot .credit {
+    max-width: 45%;
+  }
+  .sceneFoot > div button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  .editor-grid .row.mt-3 {
+    gap: 4px;
+  }
+  .editor-grid .row.mt-3 .icon-action {
+    min-width: 36px;
+  }
+}
+@media (max-width: 950px) {
+  .mobile-navigation {
+    position: absolute;
+    top: 86px;
+    inset-inline: 0;
+    box-shadow: 0 10px 25px #0003;
+    border-bottom: 1px solid var(--border);
+  }
+}
+@media (max-width: 640px) {
+  .mobile-navigation {
+    top: 72px;
+  }
+}
