@@ -5,24 +5,25 @@ import {
   ArrowUpRight,
   ArrowDown,
   ArrowRight,
-  ChevronLeft,
-  ChevronRight,
   Play,
   Clapperboard,
   AudioLines,
 } from "lucide-react";
-import { examples, sample } from "./data";
+import { examples, sample, labels } from "./data";
 
 export function Home({
+  go,
   start,
   open,
 }: {
+  go: (page: string) => void;
   start: (index?: number) => void;
   open: (index: number) => void;
 }) {
   const [i, set] = useState(0),
     reduce = useReducedMotion(),
     root = useRef<HTMLDivElement>(null);
+  const mock = sample(examples[i]);
   const [demo, pick] = useState(0);
   const b = examples[demo],
     kit = sample(b);
@@ -136,14 +137,29 @@ export function Home({
             </button>
           </div>
         </div>
+        <motion.article
+          key={i}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          className="sample-card"
+          aria-live="polite"
+        >
+          <small>Sample release kit</small>
+          <div>
+            <img alt="" src={i ? "/music.webp" : "/film.webp"} />
+            <h3>{mock.titles[0]}</h3>
+          </div>
+          <p>{mock.short.split("\n")[0]}</p>
+          <strong>{mock.hashtags.join(" ")}</strong>
+        </motion.article>
         <div className="sceneFoot">
           <div className="flex items-center gap-3">
-            <button aria-label="Previous scene" onClick={() => set(1 - i)}>
-              <ChevronLeft />
-            </button>
-            <button aria-label="Next scene" onClick={() => set(1 - i)}>
-              <ChevronRight />
-            </button>
+            {["Film", "Music"].map((name, j) => (
+              <button key={name} aria-pressed={i === j} onClick={() => set(j)}>
+                {j ? <AudioLines /> : <Clapperboard />}
+                {name}
+              </button>
+            ))}
             <b>0{i + 1}</b>
             <span className="track">
               <motion.i animate={{ x: i ? "100%" : "0%" }} />
@@ -207,7 +223,63 @@ export function Home({
             </button>
           </div>
         </div>
+        <section className="steps reveal">
+          <h2>
+            How it <em>works</em>
+          </h2>
+          <ol className="grid md:grid-cols-3 gap-6">
+            {[
+              ["Describe", "Tell FRAME about the story, sound and audience."],
+              [
+                "Generate",
+                "Get five title options, two descriptions and a plan for promoting your release.",
+              ],
+              [
+                "Refine and export",
+                "Choose a title, edit the copy and download your kit.",
+              ],
+            ].map(([title, text], n) => (
+              <li key={title}>
+                <small>0{n + 1}</small>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
+        <section className="steps reveal">
+          <h2>
+            What’s in <em>the kit</em>
+          </h2>
+          <ul className="grid sm:grid-cols-2 md:grid-cols-3">
+            {Object.values(labels).map((label, n) => (
+              <li key={label} className="flex items-center gap-4">
+                <small>{String(n + 1).padStart(2, "0")}</small>
+                {label}
+              </li>
+            ))}
+          </ul>
+          <p>
+            Only your brief, current copy and requested edits go to the API.
+            Thumbnails stay in your browser.
+          </p>
+          <button className="btn primary" onClick={() => start(i)}>
+            Create your kit <ArrowUpRight />
+          </button>
+        </section>
       </section>
+      <footer>
+        <b>FRAME</b>
+        {["Overview", "Studio", "Projects"].map((page) => (
+          <button key={page} onClick={() => go(page)}>
+            {page}
+          </button>
+        ))}
+        <p>
+          Inter, Space Grotesk and Instrument Serif are used under the SIL Open
+          Font License.
+        </p>
+      </footer>
     </div>
   );
 }

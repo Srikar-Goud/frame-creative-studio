@@ -20,6 +20,7 @@ import {
   RotateCcw,
   ChevronRight,
 } from "lucide-react";
+import { briefIssues, genres } from "./ux";
 import { Home } from "./home";
 import { Editor } from "./editor";
 import { StudioDialog } from "./dialog";
@@ -96,6 +97,30 @@ export default function Page() {
   const dialog = useRef<HTMLDialogElement>(null),
     toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const p = projects.find((x) => x.id === id);
+  const [attempted, validate] = useState(false);
+  const issues = attempted ? briefIssues(brief) : {};
+  function validation(field: keyof Brief) {
+    return {
+      "aria-invalid": !!issues[field],
+      "aria-describedby": issues[field] ? "issue-" + field : undefined,
+    };
+  }
+  function feedback(field: keyof Brief) {
+    return issues[field] ? (
+      <div className="field-error" id={"issue-" + field}>
+        {issues[field]}
+      </div>
+    ) : null;
+  }
+  const options = genres[brief.mode];
+  const [customGenre, customize] = useState(false);
+  const other = customGenre || !options.includes(brief.genre);
+  const initialPage = useRef(true);
+  function replaceBrief(value: Brief) {
+    customize(false);
+    validate(false);
+    setBrief(value);
+  }
   function toast(s: string) {
     notify(s);
     clearTimeout(toastTimer.current);
@@ -114,7 +139,8 @@ export default function Page() {
   }
   function start(i = 0) {
     generation.current?.abort();
-    setBrief(blank(!!i));
+    validate(false);
+    replaceBrief(blank(!!i));
     go("Studio");
   }
   useEffect(() => {
@@ -124,7 +150,8 @@ export default function Page() {
       setLight(document.documentElement.classList.contains("light"));
       activeId.current = localStorage.active || "";
       select(activeId.current);
-      if (localStorage.draft) setBrief(JSON.parse(localStorage.draft));
+      if (localStorage.draft)
+        setBrief({ ...JSON.parse(localStorage.draft), length: "Detailed" });
     } catch {
       toast("Local storage unavailable or damaged.");
     }
@@ -194,6 +221,9 @@ export default function Page() {
     if (!ready) return;
     document.title =
       (view === "Editor" ? p?.brief.name || "Projects" : view) + " — FRAME";
+    const initial = initialPage.current;
+    initialPage.current = false;
+    if (initial && view === "Overview") return;
     const heading = document.querySelector("main h1") as HTMLElement | null;
     if (heading) {
       heading.tabIndex = -1;
@@ -432,7 +462,7 @@ export default function Page() {
           transition={{ duration: 0.22 }}
         >
           {home ? (
-            <Home start={start} open={demo} />
+            <Home go={go} start={start} open={demo} />
           ) : editor ? (
             <Editor
               key={p.id}
@@ -443,22 +473,32 @@ export default function Page() {
               saved={saved}
               retryUntil={retryUntil}
               back={() => {
-                setBrief(p.brief);
+                replaceBrief({ ...p.brief, length: "Detailed" });
+                validate(false);
                 go("Studio");
               }}
             />
           ) : view === "Studio" ? (
             <div className="wrap">
-              <small>01 / Creative brief</small>
-              <h1>
-                Idea Machine<span>.</span>
-              </h1>
+              <small>01 / FRAME Studio</small>
+              <h1>Creative brief</h1>
               <div className="studio">
                 <form
+                  noValidate
                   aria-busy={busy}
                   className="panel"
                   onSubmit={(e) => {
                     e.preventDefault();
+                    validate(true);
+                    if (Object.keys(briefIssues(brief)).length) {
+                      const form = e.currentTarget;
+                      requestAnimationFrame(() =>
+                        form
+                          .querySelector<HTMLElement>('[aria-invalid="true"]')
+                          ?.focus(),
+                      );
+                      return;
+                    }
                     void generate();
                   }}
                 >
@@ -471,7 +511,7 @@ export default function Page() {
                           aria-pressed={brief.mode === m}
                           onClick={() =>
                             brief.mode !== m &&
-                            setBrief({
+                            replaceBrief({
                               ...brief,
                               mode: examples[i].mode,
                               genre: examples[i].genre,
@@ -489,12 +529,14 @@ export default function Page() {
                       <input
                         required
                         maxLength={80}
+                        {...validation("name")}
                         value={brief.name}
                         placeholder="Give your project a name"
                         onChange={(e) =>
                           setBrief({ ...brief, name: e.target.value })
                         }
                       />
+                      {feedback("name")}
                     </label>
                     <label>
                       Creative concept{" "}
@@ -504,11 +546,13 @@ export default function Page() {
                         maxLength={2000}
                         rows={5}
                         placeholder="Describe the story, sound, or feeling you want to capture…"
+                        {...validation("concept")}
                         value={brief.concept}
                         onChange={(e) =>
                           setBrief({ ...brief, concept: e.target.value })
                         }
                       />
+                      {feedback("concept")}
                     </label>
                     <button
                       className="link"
@@ -517,7 +561,7 @@ export default function Page() {
                         if (brief.name || brief.concept)
                           setModal({ kind: "example" });
                         else {
-                          setBrief(examples[+(brief.mode === "Music")]);
+                          replaceBrief(examples[+(brief.mode === "Music")]);
                           toast("Example brief loaded");
                         }
                       }}
@@ -525,57 +569,50 @@ export default function Page() {
                       <Sparkles /> Use example brief
                     </button>
                     <div className="grid sm:grid-cols-2 gap-x-5">
-                      {(["genre", "mood", "language", "length"] as const).map(
-                        (k, i) => (
-                          <label key={k}>
-                            {
-                              [
-                                "Genre",
-                                "Mood & tone",
-                                "Content language",
-                                "Description length",
-                              ][i]
+                      <label>
+                        Genre
+                        <select
+                          value={other ? "Other" : brief.genre}
+                          onChange={(e) => {
+                            const custom = e.target.value === "Other";
+                            customize(custom);
+                            setBrief({
+                              ...brief,
+                              genre: custom ? "" : e.target.value,
+                            });
+                          }}
+                        >
+                          {[...options, "Other"].map((v) => (
+                            <option key={v}>{v}</option>
+                          ))}
+                        </select>
+                      </label>
+                      {other && (
+                        <label>
+                          Custom genre
+                          <input
+                            required
+                            {...validation("genre")}
+                            maxLength={60}
+                            value={brief.genre}
+                            onChange={(e) =>
+                              setBrief({ ...brief, genre: e.target.value })
                             }
-                            <select
-                              value={brief[k]}
-                              onChange={(e) =>
-                                setBrief({ ...brief, [k]: e.target.value })
-                              }
-                            >
-                              {[
-                                brief.mode === "Music"
-                                  ? [
-                                      "Electronic",
-                                      "Pop",
-                                      "Hip-hop",
-                                      "Ambient",
-                                      "Jazz",
-                                      "Rock",
-                                      "Indie",
-                                      "Classical",
-                                      "Other",
-                                    ]
-                                  : [
-                                      "Sci-fi",
-                                      "Drama",
-                                      "Thriller",
-                                      "Romance",
-                                      "Comedy",
-                                      "Documentary",
-                                      "Animation",
-                                      "Other",
-                                    ],
-                                [
-                                  "Cinematic",
-                                  "Dreamy",
-                                  "Dark",
-                                  "Emotional",
-                                  "Playful",
-                                  "Uplifting",
-                                  "Minimal",
-                                  "Energetic",
-                                ],
-                                [
+                          />
+                          {feedback("genre")}
+                        </label>
+                      )}
+                      {(["mood", "language"] as const).map((k, i) => (
+                        <label key={k}>
+                          {i ? "Content language" : "Mood & tone"}
+                          <select
+                            value={brief[k]}
+                            onChange={(e) =>
+                              setBrief({ ...brief, [k]: e.target.value })
+                            }
+                          >
+                            {(i
+                              ? [
                                   "English",
                                   "Hindi",
                                   "Spanish",
@@ -586,20 +623,35 @@ export default function Page() {
                                   "Portuguese",
                                   "Arabic",
                                   "Tamil",
-                                ],
-                                ["Short", "Detailed"],
-                              ][i].map((v) => (
-                                <option key={v}>{v}</option>
-                              ))}
-                            </select>
-                          </label>
-                        ),
-                      )}
+                                  "Telugu",
+                                  "Bengali",
+                                  "Marathi",
+                                  "Urdu",
+                                  "Indonesian",
+                                  "Turkish",
+                                ]
+                              : [
+                                  "Cinematic",
+                                  "Dreamy",
+                                  "Dark",
+                                  "Emotional",
+                                  "Playful",
+                                  "Uplifting",
+                                  "Minimal",
+                                  "Energetic",
+                                ]
+                            ).map((v) => (
+                              <option key={v}>{v}</option>
+                            ))}
+                          </select>
+                        </label>
+                      ))}
                     </div>
                     {(["audience", "keywords"] as const).map((k, i) => (
                       <label key={k}>
                         {i ? "Creative keywords (optional)" : "Target audience"}
                         <input
+                          {...validation(k)}
                           required={!i}
                           maxLength={i ? 200 : 160}
                           placeholder={
@@ -612,6 +664,7 @@ export default function Page() {
                             setBrief({ ...brief, [k]: e.target.value })
                           }
                         />
+                        {feedback(k)}
                       </label>
                     ))}
                     <div className="row mt-6">
@@ -682,7 +735,7 @@ export default function Page() {
                       {enabled
                         ? "Gemini access is verified when a generation succeeds."
                         : enabled === false
-                          ? "Live routing unavailable. Demo kits use local English templates."
+                          ? "Preview mode: outputs are local English templates."
                           : "Checking server settings…"}
                     </p>
                     <p>
@@ -863,10 +916,12 @@ export default function Page() {
                 if (modal.kind === "delete")
                   store((list) => list.filter((x) => x.id !== modal.id));
                 if (modal.kind === "clear") store([]);
-                if (modal.kind === "reset")
-                  setBrief(blank(brief.mode === "Music"));
+                if (modal.kind === "reset") {
+                  validate(false);
+                  replaceBrief(blank(brief.mode === "Music"));
+                }
                 if (modal.kind === "example")
-                  setBrief(examples[+(brief.mode === "Music")]);
+                  replaceBrief(examples[+(brief.mode === "Music")]);
                 if (modal.kind === "new") start();
                 setModal(null);
               }}

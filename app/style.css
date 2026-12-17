@@ -352,7 +352,7 @@ em {
   left: 50%;
   transform: translateX(-50%);
   color: #ddd;
-  font: 10px Inter;
+  font: 11px Inter;
   letter-spacing: 0.17em;
 }
 .credit {
@@ -368,7 +368,7 @@ em {
 }
 .credit small {
   margin-top: 5px;
-  font: 10px Inter;
+  font: 11px Inter;
   color: #ccc;
   letter-spacing: 0.16em;
 }
@@ -436,7 +436,7 @@ h3 {
 .poster small {
   margin-top: 6px;
   color: #eee;
-  font: 10px Inter;
+  font: 11px Inter;
   letter-spacing: 0.13em;
 }
 .poster span {
@@ -733,7 +733,7 @@ dialog::backdrop {
     max-width: 340px;
   }
   .hero .eyebrow {
-    font-size: 9px;
+    font-size: 11px;
     letter-spacing: 0.15em;
   }
   .hero .primary {
@@ -771,7 +771,7 @@ dialog::backdrop {
     font-size: 13px;
   }
   .credit small {
-    font-size: 8px;
+    font-size: 11px;
   }
   .credit svg {
     display: none;
@@ -1112,5 +1112,144 @@ main .icon-action {
   }
   .editor-grid .row.title-row .icon-action {
     min-width: 44px;
+  }
+}
+.sample-card {
+  align-self: flex-end;
+  margin-left: auto;
+  width: min(34vw, 390px);
+  padding: 22px;
+  background: #101010cf;
+  backdrop-filter: blur(18px);
+  border: 1px solid #ffffff42;
+  border-radius: 18px;
+  box-shadow: 0 18px 48px #0004;
+}
+.sample-card > div {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin: 15px 0;
+}
+.sample-card img {
+  width: 32%;
+  aspect-ratio: 16/9;
+  border-radius: 7px;
+  object-fit: cover;
+}
+.sample-card h3 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.hero .sample-card p {
+  font-size: 14px;
+  margin: 10px 0;
+  color: #eee;
+}
+.sample-card strong {
+  font-size: 12px;
+  font-weight: 500;
+  color: #ecdab3;
+  overflow-wrap: anywhere;
+}
+.sceneFoot > div button {
+  width: auto;
+  padding-inline: 16px;
+  border-radius: 30px;
+  font: 500 14px Inter;
+}
+.sceneFoot > div button[aria-pressed="true"] {
+  color: #d3f88b;
+  border-color: #d3f88b;
+  background: #d3f88b12;
+}
+.steps {
+  margin-top: 80px;
+}
+.steps li,
+footer {
+  border-top: 1px solid var(--border);
+  padding-block: 20px;
+}
+.steps ol small {
+  margin-bottom: 18px;
+}
+footer {
+  padding: 30px var(--pad);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+footer p {
+  font-size: 12px;
+  color: var(--muted);
+}
+.field-error {
+  color: var(--gold);
+  font-size: 13px;
+  margin-top: 6px;
+}
+[aria-invalid="true"] {
+  border-color: var(--gold) !important;
+}
+@media (max-width: 1100px) {
+  .sceneFoot a {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-end;
+    padding: 125px var(--pad) 100px;
+  }
+  .sample-card {
+    align-self: flex-start;
+    width: min(100%, 400px);
+    margin: 24px 0 0;
+    padding: 15px;
+  }
+  .sample-card > div {
+    margin: 9px 0;
+  }
+  .sample-card h3 {
+    font-size: 16px;
+  }
+  .sceneFoot {
+    bottom: 24px;
+  }
+  .sceneFoot .credit {
+    display: none;
+  }
+  .heroText {
+    padding-top: 0;
+  }
+}
+@media (max-width: 640px) {
+  .hero {
+    padding-top: clamp(106px, 19svh, 170px);
+  }
+  .hero .eyebrow {
+    letter-spacing: 0.09em;
+  }
+  .hero .heroText p {
+    margin: 15px 0 18px;
+  }
+  .hero .sample-card p {
+    margin: 6px 0;
+    font-size: 13px;
+  }
+  .sceneFoot > div button {
+    padding-inline: 12px;
+  }
+  .shade {
+    background: linear-gradient(
+      #09090b99,
+      #09090b33 16%,
+      #09090bcf 47%,
+      #09090b 67%
+    );
   }
 }

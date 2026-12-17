@@ -50,3 +50,44 @@ export function generationError(error: unknown) {
 export function remaining(until: number, now: number) {
   return Math.max(0, Math.ceil((until - now) / 1000));
 }
+
+import { briefSchema, type Brief } from "./data";
+export const genres = {
+  Music: [
+    "Electronic",
+    "Pop",
+    "Hip-hop",
+    "Ambient",
+    "Jazz",
+    "Rock",
+    "Indie",
+    "Classical",
+  ],
+  "Short film": [
+    "Sci-fi",
+    "Drama",
+    "Thriller",
+    "Romance",
+    "Comedy",
+    "Documentary",
+    "Animation",
+  ],
+};
+export function briefIssues(b: Brief) {
+  const issues: Partial<Record<keyof Brief, string>> = {};
+  const result = briefSchema.safeParse(b);
+  if (!result.success)
+    for (const issue of result.error.issues) {
+      const field = issue.path[0] as keyof Brief;
+      issues[field] =
+        (
+          {
+            name: "Enter a project name.",
+            concept: "Describe your creative concept.",
+            genre: "Enter a genre.",
+            audience: "Tell us who this release is for.",
+          } as Partial<Record<keyof Brief, string>>
+        )[field] || issue.message;
+    }
+  return issues;
+}

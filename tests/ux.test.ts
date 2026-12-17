@@ -44,3 +44,19 @@ test("file stems and retries", () => {
   assert.equal(remaining(1500, 300), 2);
   assert.equal(remaining(100, 200), 0);
 });
+import { blank, examples } from "../app/data";
+import { briefIssues } from "../app/ux";
+test("brief starts without an audience and validates custom genres", () => {
+  for (const music of [true, false]) {
+    const b = blank(music);
+    assert.equal(b.length, "Detailed");
+    assert.equal(b.audience, "");
+    assert.deepEqual(Object.keys(briefIssues(b)), [
+      "name",
+      "concept",
+      "audience",
+    ]);
+  }
+  assert.ok(briefIssues({ ...examples[0], genre: " " }).genre);
+  assert.deepEqual(briefIssues({ ...examples[0], genre: "Post-rock" }), {});
+});
