@@ -21,6 +21,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { briefIssues, genres } from "./ux";
+import { newestFirst, migrateDate } from "./ux";
 import { Home } from "./home";
 import { Editor } from "./editor";
 import { StudioDialog } from "./dialog";
@@ -36,6 +37,7 @@ export type Project = Result & {
   original: Result["kit"];
   channel: string;
   image?: string;
+  updatedAt: number;
   logs: string[];
 };
 export function origin(r: Result) {
@@ -146,7 +148,7 @@ export default function Page() {
   useEffect(() => {
     try {
       const list = JSON.parse(localStorage.getItem(key) || "[]");
-      if (Array.isArray(list)) store(list);
+      if (Array.isArray(list)) store(list.map(migrateDate));
       setLight(document.documentElement.classList.contains("light"));
       activeId.current = localStorage.active || "";
       select(activeId.current);
@@ -259,7 +261,11 @@ export default function Page() {
     }
   }, [cmd]);
   function update(project: Project) {
-    store((list) => list.map((x) => (x.id === project.id ? project : x)));
+    store((list) =>
+      list.map((x) =>
+        x.id === project.id ? { ...project, updatedAt: Date.now() } : x,
+      ),
+    );
   }
   function open(x: Project) {
     select(x.id);
@@ -275,6 +281,7 @@ export default function Page() {
       ...r,
       brief: b,
       id: crypto.randomUUID(),
+      updatedAt: Date.now(),
       selected: 0,
       original: r.kit,
       fav: false,
@@ -356,7 +363,8 @@ export default function Page() {
   ];
   const home = view === "Overview",
     editor = view === "Editor" && p;
-  const shown = projects.filter(
+  const sorted = newestFirst(projects);
+  const shown = sorted.filter(
     (x) =>
       (filter === "All" ||
         filter === x.brief.mode ||
@@ -748,7 +756,7 @@ export default function Page() {
                   {projects.length > 0 && (
                     <div className="panel mt-5">
                       <small>Recent projects</small>
-                      {projects.slice(0, 4).map((x) => (
+                      {sorted.slice(0, 4).map((x) => (
                         <button
                           className="item"
                           key={x.id}
@@ -806,11 +814,23 @@ export default function Page() {
                       />
                       <span>
                         {x.brief.name}
-                        <small>{x.brief.mode}</small>
+                        <small className="mode-badge">{x.brief.mode}</small>
                       </span>
                       <ArrowUpRight />
                     </button>
                     <p>{origin(x)}</p>
+                    <div className="status">
+                      {x.updatedAt ? (
+                        <time dateTime={new Date(x.updatedAt).toISOString()}>
+                          Edited{" "}
+                          {new Date(x.updatedAt).toLocaleDateString(undefined, {
+                            dateStyle: "medium",
+                          })}
+                        </time>
+                      ) : (
+                        "Edit date unknown"
+                      )}
+                    </div>
                     <div className="row">
                       {[Star, Pencil, Copy, Trash2].map((Icon, i) => (
                         <button
@@ -836,6 +856,7 @@ export default function Page() {
                                 {
                                   ...x,
                                   id: crypto.randomUUID(),
+                                  updatedAt: Date.now(),
                                   brief: {
                                     ...x.brief,
                                     name: x.brief.name.slice(0, 73) + " (copy)",
@@ -909,7 +930,11 @@ export default function Page() {
                   store((list) =>
                     list.map((x) =>
                       x.id === modal.id
-                        ? { ...x, brief: { ...x.brief, name: rename.trim() } }
+                        ? {
+                            ...x,
+                            updatedAt: Date.now(),
+                            brief: { ...x.brief, name: rename.trim() },
+                          }
                         : x,
                     ),
                   );

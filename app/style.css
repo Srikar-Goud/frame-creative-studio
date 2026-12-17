@@ -1253,3 +1253,31 @@ footer p {
     );
   }
 }
+.over-limit {
+  color: var(--gold);
+  font-weight: 600;
+}
+.poster .mode-badge {
+  width: fit-content;
+  color: #d3f88b;
+  background: #121212de;
+  border: 1px solid #ffffff42;
+  padding: 5px 9px;
+  border-radius: 14px;
+}
+.review {
+  padding-block: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.review p {
+  margin-block: 14px;
+  overflow-wrap: anywhere;
+}
+.review ins {
+  background: #83c44933;
+  color: var(--accent);
+}
+.review del {
+  background: #e4565630;
+  text-decoration-thickness: 2px;
+}

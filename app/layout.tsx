@@ -3,17 +3,18 @@ export const metadata = {
   title: "FRAME — Creative Intelligence Studio",
   description:
     "Build a YouTube release kit for your next film or music project.",
-  twitter: { card: "summary_large_image" },
+  twitter: { card: "summary_large_image", images: ["/opengraph-image"] },
   openGraph: {
     title: "FRAME — Creative Intelligence Studio",
     description: "From creative concept to release kit.",
     type: "website",
-    images: ["/film.webp"],
+    images: ["/opengraph-image"],
   },
   metadataBase: new URL(
-    process.env.VERCEL_PROJECT_PRODUCTION_URL
-      ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL
-      : "http://localhost:3000",
+    process.env.FRAME_SITE_URL ??
+      (process.env.VERCEL_PROJECT_PRODUCTION_URL
+        ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL
+        : "http://localhost:3000"),
   ),
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

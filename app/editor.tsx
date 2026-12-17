@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
+import { wordDiff } from "./ux";
 import { Grow, Retry } from "./controls";
 import { fileStem, generationError } from "./ux";
 import { motion } from "motion/react";
@@ -196,6 +197,23 @@ export function Editor({
     } finally {
       wait("");
     }
+  }
+  const changes = pending
+    ? fields.filter((f) => content(k, f) !== content(pending.kit, f))
+    : [];
+  function decide(f: Field, accept: boolean) {
+    if (!pending) return;
+    if (accept)
+      edit({
+        kit: { ...latest.current.kit, [f]: pending.kit[f] },
+        logs: [
+          ...latest.current.logs,
+          origin(pending) + " · Director · " + labels[f],
+        ],
+      });
+    if (changes.length === 1) show(null);
+    else if (!accept) show({ ...pending, kit: { ...pending.kit, [f]: k[f] } });
+    toast(accept ? "Section accepted" : "Section discarded");
   }
   async function upload(file?: File) {
     if (!file) return;
@@ -433,7 +451,11 @@ export function Editor({
                                 ? "AI recommendation · "
                                 : "Suggested · "
                               : ""}
-                            {title.length}/100
+                            <span
+                              className={title.length > 60 ? "over-limit" : ""}
+                            >
+                              {title.length}/100 · ~60 visible in search
+                            </span>
                           </div>
                         </div>
                         <button
@@ -663,43 +685,36 @@ export function Editor({
           <div>
             <small>{origin(pending)}</small>
 
-            {fields
-              .filter((f) => content(k, f) !== content(pending.kit, f))
-              .map((f) => (
-                <div key={f} className="my-5">
-                  <b>{labels[f]}</b>
-                  <div className="revision-before">
-                    <small>Before</small>
-                    <p className="whitespace-pre-wrap">{content(k, f)}</p>
-                  </div>
-                  <div className="revision-after">
-                    <small>Proposed</small>
-                    <p className="whitespace-pre-wrap">
-                      {content(pending.kit, f)}
-                    </p>
-                  </div>
+            {!changes.length && <p>No changes suggested.</p>}
+            {changes.map((f) => (
+              <section key={f} className="review">
+                <h3>{labels[f]}</h3>
+                <p className="whitespace-pre-wrap">
+                  {wordDiff(content(k, f), content(pending.kit, f)).map(
+                    ({ kind, text }, i) =>
+                      kind === "add" ? (
+                        <ins key={i}>{text}</ins>
+                      ) : kind === "remove" ? (
+                        <del key={i}>{text}</del>
+                      ) : (
+                        text
+                      ),
+                  )}
+                </p>
+                <div className="row">
+                  <button className="btn" onClick={() => decide(f, false)}>
+                    Discard
+                  </button>
+                  <button
+                    className="btn primary"
+                    onClick={() => decide(f, true)}
+                  >
+                    <Check />
+                    Accept
+                  </button>
                 </div>
-              ))}
-            <div className="row">
-              <button onClick={() => show(null)}>Discard</button>
-              <button
-                className="btn primary"
-                onClick={() => {
-                  edit({
-                    kit: pending.kit,
-                    logs: [
-                      ...latest.current.logs,
-                      origin(pending) + " · Director",
-                    ],
-                  });
-                  show(null);
-                  toast("Changes applied");
-                }}
-              >
-                <Check />
-                Accept changes
-              </button>
-            </div>
+              </section>
+            ))}
           </div>
         </StudioDialog>
       )}

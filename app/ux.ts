@@ -91,3 +91,58 @@ export function briefIssues(b: Brief) {
     }
   return issues;
 }
+
+export function newestFirst<T extends { updatedAt: number }>(list: T[]) {
+  return [...list].sort((a, b) => b.updatedAt - a.updatedAt);
+}
+export function migrateDate<T extends { updatedAt?: number }>(project: T) {
+  return { ...project, updatedAt: project.updatedAt ?? 0 };
+}
+type Change = { kind: "same" | "add" | "remove"; text: string };
+export function wordDiff(before: string, after: string): Change[] {
+  const split = (s: string) => s.match(/[\p{L}\p{M}\p{N}]+|\s+|[^\s]/gu) || [];
+  const a = split(before),
+    b = split(after),
+    result: Change[] = [];
+  function emit(kind: Change["kind"], text: string) {
+    const prev = result.at(-1);
+    if (prev?.kind === kind) prev.text += text;
+    else if (text) result.push({ kind, text });
+  }
+  // Bound the LCS table for long pasted lists by comparing chunks independently.
+  function compare(x: string[], y: string[]) {
+    if (x.length * y.length > 2_000_000) {
+      const i = Math.floor(x.length / 2),
+        j = Math.floor(y.length / 2);
+      compare(x.slice(0, i), y.slice(0, j));
+      compare(x.slice(i), y.slice(j));
+      return;
+    }
+    const rows = Array.from(
+      { length: x.length + 1 },
+      () => new Uint16Array(y.length + 1),
+    );
+    for (let i = x.length - 1; i >= 0; i--)
+      for (let j = y.length - 1; j >= 0; j--) {
+        rows[i][j] =
+          x[i] === y[j]
+            ? 1 + rows[i + 1][j + 1]
+            : Math.max(rows[i + 1][j], rows[i][j + 1]);
+      }
+    let i = 0,
+      j = 0;
+    while (i < x.length || j < y.length) {
+      if (x[i] === y[j]) {
+        emit("same", x[i++]);
+        j++;
+      } else if (
+        j === y.length ||
+        (i < x.length && rows[i + 1][j] >= rows[i][j + 1])
+      )
+        emit("remove", x[i++]);
+      else emit("add", y[j++]);
+    }
+  }
+  compare(a, b);
+  return result;
+}

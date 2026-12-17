@@ -25,6 +25,10 @@ for (const [dir, prefix] of [
 file("/", ".next/server/app/index.html");
 file("/404", ".next/server/app/_not-found.html");
 file("/icon.svg", "app/icon.svg");
+assets["/opengraph-image"] = [
+  "image/png",
+  readFileSync(".next/server/app/opengraph-image.body").toString("base64"),
+];
 const result = await build({
   stdin: {
     contents: `
