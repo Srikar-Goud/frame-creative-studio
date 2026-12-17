@@ -22,6 +22,9 @@ import {
 } from "lucide-react";
 import { briefIssues, genres } from "./ux";
 import { newestFirst, migrateDate } from "./ux";
+import { clientFields, templates } from "./publishing";
+import { readImage, writeImages } from "./images";
+import { Thumbnail } from "./artwork";
 import { Home } from "./home";
 import { Editor } from "./editor";
 import { StudioDialog } from "./dialog";
@@ -29,17 +32,18 @@ import { Retry } from "./controls";
 import { workspaceRoute, generationError } from "./ux";
 import { blank, examples, sample, Brief, Result, Input } from "./data";
 
-export type Project = Result & {
-  brief: Brief;
-  id: string;
-  fav: boolean;
-  selected: number;
-  original: Result["kit"];
-  channel: string;
-  image?: string;
-  updatedAt: number;
-  logs: string[];
-};
+export type Project = Result &
+  ReturnType<typeof clientFields> & {
+    brief: Brief;
+    id: string;
+    fav: boolean;
+    selected: number;
+    original: Result["kit"];
+    channel: string;
+    image?: string;
+    updatedAt: number;
+    logs: string[];
+  };
 export function origin(r: Result) {
   return r.mode === "live"
     ? r.model + " · " + (r.durationMs / 1000).toFixed(2) + "s"
@@ -83,6 +87,9 @@ export default function Page() {
     [action, find] = useState(""),
     [error, fail] = useState(""),
     [enabled, live] = useState<boolean | null>(null);
+  const [help, showHelp] = useState(false);
+  const media = useRef(new Map<string, string>());
+  const writes = useRef(Promise.resolve());
   const [modal, setModal] = useState<{
     kind: "rename" | "delete" | "clear" | "reset" | "new" | "example";
     id?: string;
@@ -146,17 +153,45 @@ export default function Page() {
     go("Studio");
   }
   useEffect(() => {
-    try {
-      const list = JSON.parse(localStorage.getItem(key) || "[]");
-      if (Array.isArray(list)) store(list.map(migrateDate));
-      setLight(document.documentElement.classList.contains("light"));
-      activeId.current = localStorage.active || "";
-      select(activeId.current);
-      if (localStorage.draft)
-        setBrief({ ...JSON.parse(localStorage.draft), length: "Detailed" });
-    } catch {
-      toast("Local storage unavailable or damaged.");
+    let active = true;
+    async function restore() {
+      try {
+        const list = JSON.parse(localStorage.getItem(key) || "[]");
+        if (Array.isArray(list)) {
+          const restored = await Promise.all(
+            list.map(async (old: Project) => {
+              const project = { ...clientFields(), ...migrateDate(old) };
+              if (!old.image) {
+                try {
+                  const image = await readImage(old.id);
+                  if (image) {
+                    media.current.set(old.id, image);
+                    project.image = image;
+                  }
+                } catch {
+                  if (active) toast("Thumbnail storage unavailable.");
+                }
+              }
+              return project;
+            }),
+          );
+          if (!active) return;
+          store(restored);
+        }
+        setLight(document.documentElement.classList.contains("light"));
+        activeId.current = localStorage.active || "";
+        select(activeId.current);
+        if (localStorage.draft)
+          setBrief({ ...JSON.parse(localStorage.draft), length: "Detailed" });
+      } catch {
+        toast("Local storage unavailable or damaged.");
+      }
+      if (active) {
+        route();
+        init(true);
+      }
     }
+    void restore();
     function route() {
       if (location.hash === "#inside") return;
       const next = workspaceRoute(location.hash, activeId.current);
@@ -168,8 +203,7 @@ export default function Page() {
       setView(next.page);
       setMenu(false);
     }
-    route();
-    init(true);
+
     fetch("/api/generate")
       .then((r) => r.json())
       .then((x) => live(x.enabled))
@@ -177,6 +211,7 @@ export default function Page() {
     window.addEventListener("popstate", route);
     window.addEventListener("hashchange", route);
     return () => {
+      active = false;
       window.removeEventListener("popstate", route);
       window.removeEventListener("hashchange", route);
       generation.current?.abort();
@@ -184,13 +219,39 @@ export default function Page() {
   }, []);
   useEffect(() => {
     if (!ready) return;
-    try {
-      localStorage.setItem(key, JSON.stringify(projects));
-      save(true);
-    } catch {
-      save(false);
-      toast("Storage full. Download your kit to keep changes.");
-    }
+    let current = true;
+    save(false);
+    writes.current = writes.current.then(async () => {
+      const images = new Map<string, string>();
+      const changes = new Map<string, string | undefined>();
+      for (const project of projects)
+        if (project.image) {
+          images.set(project.id, project.image);
+          if (media.current.get(project.id) !== project.image)
+            changes.set(project.id, project.image);
+        }
+      for (const id of media.current.keys())
+        if (!images.has(id)) changes.set(id, undefined);
+      try {
+        await writeImages(changes);
+        media.current = images;
+      } catch {
+        toast("Thumbnail storage failed. Changes are unsaved.");
+        return;
+      }
+      try {
+        localStorage.setItem(
+          key,
+          JSON.stringify(projects.map(({ image, ...metadata }) => metadata)),
+        );
+        if (current) save(true);
+      } catch {
+        toast("Storage full. Download your kit to keep changes.");
+      }
+    });
+    return () => {
+      current = false;
+    };
   }, [projects, ready]);
   useEffect(() => {
     if (!ready) return;
@@ -234,6 +295,17 @@ export default function Page() {
   }, [view, ready, id]);
   useEffect(() => {
     function keyboard(e: KeyboardEvent) {
+      if (
+        e.key === "?" &&
+        !document.querySelector("dialog[open]") &&
+        !(e.target as HTMLElement).closest(
+          "input,textarea,select,[contenteditable]",
+        )
+      ) {
+        e.preventDefault();
+        showHelp(true);
+        return;
+      }
       if (
         !(e.ctrlKey || e.metaKey) ||
         document.querySelector("dialog[open]:not([aria-label=Commands])")
@@ -279,6 +351,8 @@ export default function Page() {
   function create(b: Brief, r: Result) {
     add({
       ...r,
+      ...clientFields(),
+      logTimes: [Date.now()],
       brief: b,
       id: crypto.randomUUID(),
       updatedAt: Date.now(),
@@ -347,6 +421,13 @@ export default function Page() {
   }
   const actions = [
     ...pages.map((page) => ({ name: page, run: () => go(page) })),
+    {
+      name: "Keyboard shortcuts",
+      run: () => {
+        palette(false);
+        showHelp(true);
+      },
+    },
     { name: "New project", run: () => start() },
     { name: "Explore sample", run: () => demo(0) },
     {
@@ -511,6 +592,24 @@ export default function Page() {
                   }}
                 >
                   <fieldset disabled={busy}>
+                    <label className="template-picker">
+                      Start from a template
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const name = e.target.value;
+                          replaceBrief(templates[name]);
+                          toast(name + " brief loaded");
+                        }}
+                      >
+                        <option value="" disabled>
+                          Choose a starting point
+                        </option>
+                        {Object.keys(templates).map((name) => (
+                          <option key={name}>{name}</option>
+                        ))}
+                      </select>
+                    </label>
                     <div className="seg">
                       {modes.map((m, i) => (
                         <button
@@ -802,16 +901,7 @@ export default function Page() {
                 {shown.map((x) => (
                   <article className="panel" key={x.id}>
                     <button className="poster" onClick={() => open(x)}>
-                      <img
-                        loading="lazy"
-                        src={
-                          x.image ||
-                          (x.brief.mode === "Music"
-                            ? "/music.webp"
-                            : "/film.webp")
-                        }
-                        alt=""
-                      />
+                      <Thumbnail p={x} />
                       <span>
                         {x.brief.name}
                         <small className="mode-badge">{x.brief.mode}</small>
@@ -909,6 +999,28 @@ export default function Page() {
             </div>
           )}
         </motion.main>
+        {help && (
+          <StudioDialog
+            title="Keyboard shortcuts"
+            onClose={() => showHelp(false)}
+          >
+            {[
+              ["?", "Show shortcuts"],
+              ["Ctrl / ⌘ + K", "Command palette"],
+              ["Ctrl / ⌘ + Enter", "Generate from the brief"],
+              ["Ctrl / ⌘ + S", "Download TXT in the editor"],
+              ["Ctrl / ⌘ + Z", "Undo"],
+              ["Ctrl / ⌘ + Shift + Z", "Redo"],
+              ["← / → · Home / End", "Move between editor tabs"],
+              ["Esc", "Close a dialog"],
+            ].map(([keys, action]) => (
+              <div className="item" key={keys}>
+                <kbd>{keys}</kbd>
+                {action}
+              </div>
+            ))}
+          </StudioDialog>
+        )}
         {modal && (
           <StudioDialog
             title={
