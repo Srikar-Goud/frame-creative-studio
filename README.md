@@ -8,7 +8,7 @@ Use Node.js 22.13+ or 24 and npm.
 
 ```sh
 npm ci
-cp .env.example .env.local
+touch .env.local
 npm run dev
 ```
 
@@ -20,11 +20,11 @@ For production verification run `npm test`, `npm run build` and `npm start`. The
 
 Set these in .env.local or the host's private environment, then restart. Keep .env.local out of version control. Never use NEXT_PUBLIC_ for credentials. Replace any key pasted into chat or committed to a repository.
 
-| Variable | Value |
-| --- | --- |
-| GEMINI_API_KEY | One Gemini Developer API key. Empty enables local demo templates. |
-| GEMINI_MODEL | gemini-3.8-flash |
-| GEMINI_FALLBACK_MODEL | gemini-3.5-flash-lite |
+| Variable                  | Value                                                                      |
+| ------------------------- | -------------------------------------------------------------------------- |
+| GEMINI_API_KEY            | One Gemini Developer API key. Empty enables local demo templates.          |
+| GEMINI_MODEL              | gemini-3.8-flash                                                           |
+| GEMINI_FALLBACK_MODEL     | gemini-3.5-flash-lite                                                      |
 | FRAME_REQUESTS_PER_MINUTE | 10 by default per running instance and client IP on Vercel, shared locally |
 
 The two IDs are pinned. An unexpected configuration disables live requests. Verify availability and free-tier eligibility in Google AI Studio for your project and region before connecting a key. FRAME cannot inspect billing. Use a project without billing enabled if charges must be impossible. The router never selects a third model.
@@ -36,6 +36,10 @@ The two IDs are pinned. An unexpected configuration disables live requests. Veri
 - app/data.ts contains the Zod contracts and local English examples. POST /api/generate takes a JSON object with brief and optional current kit, instruction and section. The route rejects invalid brief fields, unexpected top-level properties, cross-site browser requests and bodies over 64 KiB. GET returns configuration status and model IDs only.
 - app/api/generate/router.ts calls @google/genai with a JSON Schema and validates the response again. It allows one attempt per model with a 25-second HTTP timeout. Temporary network failures, retryable availability errors and model-scoped 429s permit one fallback. Shared or ambiguous quota errors stop routing and use a local cooldown based on RetryInfo or a 60-second default. The API returns HTTP 429 with Retry-After and either a clearly marked demo kit or a local rate-limit error. Credentials and raw provider errors are excluded from responses.
 - Results include mode, model, total durationMs and kit. Section changes and accepted director revisions record generation metadata. Rejected edits leave the existing copy intact. Local templates are labeled and never replace a live project during an outage.
+
+## Editor workflow
+
+The release editor groups metadata, thumbnail directions, promotional copy and preview into Content, Artwork, Promotion and Preview tabs. Use arrow keys to move between tabs. Undo groups consecutive edits to the same field within one second. Projects have distinct editor links on the same device. Live configuration is not proof of provider access; a successful generation is. Cancel waiting preserves the brief, although a provider request may already have consumed quota.
 
 ## Shortcuts and data
 

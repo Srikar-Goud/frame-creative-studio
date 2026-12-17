@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
 import { motion } from "motion/react";
+import { StudioDialog } from "./dialog";
+import { editorTabs, historyCheckpoint, type EditorTab } from "./ux";
 import {
   Copy,
   Heart,
@@ -58,18 +60,33 @@ export function Editor({
     [length, choose] = useState<"short" | "detailed">(
       p.brief.length === "Short" ? "short" : "detailed",
     );
+  const [tab, setTab] = useState<EditorTab>("Content");
+  const [reset, setReset] = useState(false);
+  const group = useRef<{ field: string; time: number } | null>(null);
+  const latest = useRef(p);
+  latest.current = p;
   const past = useRef<Project[]>([]),
     k = p.kit;
-  function edit(patch: Partial<Project>) {
-    past.current = [...past.current.slice(-49), p];
-    update({ ...p, ...patch });
+  function edit(patch: Partial<Project>, field?: string) {
+    const now = Date.now();
+    const sameGroup =
+      !!field &&
+      group.current?.field === field &&
+      now - group.current.time < 1000;
+    past.current = historyCheckpoint(past.current, latest.current, sameGroup);
+    group.current = field ? { field, time: now } : null;
+    const next = { ...latest.current, ...patch };
+    latest.current = next;
+    update(next);
   }
   function change(f: Field, value: string | string[]) {
-    edit({ kit: { ...k, [f]: value } });
+    edit({ kit: { ...latest.current.kit, [f]: value } }, f);
   }
   function undo() {
+    group.current = null;
     const prev = past.current.pop();
     if (prev) {
+      latest.current = prev;
       update(prev);
       toast("Change undone");
     } else toast("Nothing to undo");
@@ -164,10 +181,13 @@ export function Editor({
       }
       if (r.mode !== "live") r.kit = localRevision(k, r.kit, section);
       if (section) {
-        const kit = { ...k, [section]: r.kit[section] };
+        const kit = { ...latest.current.kit, [section]: r.kit[section] };
         if (section === "titles" && r.mode === "live")
           kit.recommendation = r.kit.recommendation;
-        edit({ kit, logs: [...p.logs, origin(r) + " · " + labels[section]] });
+        edit({
+          kit,
+          logs: [...latest.current.logs, origin(r) + " · " + labels[section]],
+        });
         toast(origin(r) + " • Section updated");
       } else show(r);
     } catch (e) {
@@ -214,8 +234,15 @@ export function Editor({
         </button>
         <span className="status">{saved ? "Saved locally" : "Unsaved"}</span>
       </div>
-      <h1>{p.brief.name}</h1>
-      <p className="source">
+      <h1 className="editor-title">{p.brief.name}</h1>
+      <p className={"source generation-origin " + p.mode}>
+        <strong>
+          {p.mode === "live"
+            ? "Live AI"
+            : p.mode === "sample"
+              ? "Sample"
+              : "Demo template"}
+        </strong>{" "}
         {origin(p)}{" "}
         {p.mode === "demo" &&
           [
@@ -239,7 +266,7 @@ export function Editor({
           href="#preview"
           onClick={(e) => {
             e.preventDefault();
-            document.getElementById("preview")?.scrollIntoView();
+            setTab("Preview");
           }}
         >
           Preview
@@ -259,208 +286,301 @@ export function Editor({
           className="btn"
           disabled={!!busy}
           onClick={() => {
-            edit({ kit: p.original, selected: 0 });
-            toast("Original copy restored");
+            setReset(true);
           }}
         >
           <RotateCcw />
           Reset kit
         </button>
-        {["txt", "md", "json"].map((t) => (
-          <button key={t} className="btn" onClick={() => download(t)}>
-            <Download />
-            {t.toUpperCase()}
-          </button>
-        ))}
+        <label className="export-select">
+          <Download />
+          <span className="sr-only">Download format</span>
+          <select
+            aria-label="Download format"
+            value=""
+            onChange={(e) => {
+              if (e.target.value) download(e.target.value);
+            }}
+          >
+            <option value="" disabled>
+              Export
+            </option>
+            <option value="txt">Text (.txt)</option>
+            <option value="md">Markdown (.md)</option>
+            <option value="json">JSON (.json)</option>
+          </select>
+        </label>
       </div>
       {error && (
         <p className="failure" role="alert">
           {error}
         </p>
       )}
-      <div className="studio">
-        <fieldset disabled={!!busy} className="min-w-0">
-          {fields.map((f, i) => (
-            <motion.section
-              key={f}
-              className="panel mb-4"
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: Math.min(i, 4) * 0.035 }}
-            >
-              <div className="row">
-                <h3>{labels[f]}</h3>
-                <div className="flex gap-4">
-                  <button
-                    title={"Regenerate " + labels[f]}
-                    onClick={() => refine(f)}
-                  >
-                    <RefreshCw className={busy === f ? "animate-spin" : ""} />
-                  </button>
-                  <button
-                    title={"Copy " + labels[f]}
-                    onClick={() => copy(content(k, f))}
-                  >
-                    <Copy />
-                  </button>
-                </div>
-              </div>
-              {busy === f && <div className="loader" />}
-              {f === "titles" ? (
-                k.titles.map((title, j) => (
-                  <div key={j} className="row mt-3">
-                    <button
-                      title="Select favorite title"
-                      aria-pressed={p.selected === j}
-                      onClick={() => edit({ selected: j })}
-                    >
-                      <Heart
-                        fill={p.selected === j ? "currentColor" : "none"}
-                      />
-                    </button>
-                    <div className="grow min-w-0">
-                      <input
-                        aria-label={"Title " + (j + 1)}
-                        value={title}
-                        maxLength={100}
+      <div
+        className="editor-tabs"
+        role="tablist"
+        aria-label="Release kit sections"
+      >
+        {(Object.keys(editorTabs) as EditorTab[]).map((name, index, tabs) => (
+          <button
+            key={name}
+            id={"tab-" + name}
+            role="tab"
+            aria-selected={tab === name}
+            aria-controls={"panel-" + name}
+            tabIndex={tab === name ? 0 : -1}
+            onClick={() => {
+              setTab(name);
+              group.current = null;
+            }}
+            onKeyDown={(e) => {
+              const next =
+                e.key === "ArrowRight"
+                  ? (index + 1) % tabs.length
+                  : e.key === "ArrowLeft"
+                    ? (index + tabs.length - 1) % tabs.length
+                    : e.key === "Home"
+                      ? 0
+                      : e.key === "End"
+                        ? tabs.length - 1
+                        : -1;
+              if (next >= 0) {
+                e.preventDefault();
+                setTab(tabs[next]);
+                document.getElementById("tab-" + tabs[next])?.focus();
+              }
+            }}
+          >
+            {tab === name && (
+              <motion.span layoutId="editor-tab" className="tab-indicator" />
+            )}
+            <span>{name}</span>
+          </button>
+        ))}
+      </div>
+      <div
+        className={
+          "studio editor-grid " + (tab === "Preview" ? "preview-only" : "")
+        }
+        role="tabpanel"
+        id={"panel-" + tab}
+        aria-labelledby={"tab-" + tab}
+      >
+        {tab !== "Preview" && (
+          <fieldset disabled={!!busy} className="min-w-0">
+            {fields
+              .filter((f) => (editorTabs[tab] as readonly string[]).includes(f))
+              .map((f, i) => (
+                <motion.section
+                  key={f}
+                  className="panel mb-4"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ delay: Math.min(i, 4) * 0.035 }}
+                >
+                  <div className="row">
+                    <h3>{labels[f]}</h3>
+                    <div className="flex gap-4">
+                      <button
+                        className="icon-action"
+                        aria-label={"Regenerate " + labels[f]}
+                        title={"Regenerate " + labels[f]}
+                        onClick={() => refine(f)}
+                      >
+                        <RefreshCw
+                          className={busy === f ? "animate-spin" : ""}
+                        />
+                      </button>
+                      <button
+                        className="icon-action"
+                        aria-label={"Copy " + labels[f]}
+                        title={"Copy " + labels[f]}
+                        onClick={() => copy(content(k, f))}
+                      >
+                        <Copy />
+                      </button>
+                    </div>
+                  </div>
+                  {busy === f && <div className="loader" />}
+                  {f === "titles" ? (
+                    k.titles.map((title, j) => (
+                      <div key={j} className="row mt-3">
+                        <button
+                          title="Use this title"
+                          aria-label={"Use title " + (j + 1) + " in preview"}
+                          className="icon-action"
+                          aria-pressed={p.selected === j}
+                          onClick={() => edit({ selected: j })}
+                        >
+                          <Heart
+                            fill={p.selected === j ? "currentColor" : "none"}
+                          />
+                        </button>
+                        <div className="grow min-w-0">
+                          <input
+                            aria-label={"Title " + (j + 1)}
+                            value={title}
+                            maxLength={100}
+                            onChange={(e) =>
+                              change(
+                                f,
+                                k.titles.map((x, index) =>
+                                  index === j ? e.target.value : x,
+                                ),
+                              )
+                            }
+                          />
+                          <div className="status">
+                            {p.selected === j ? "Selected · " : ""}
+                            {j === 0
+                              ? p.mode === "live"
+                                ? "AI recommendation · "
+                                : "Suggested · "
+                              : ""}
+                            {title.length}/100
+                          </div>
+                        </div>
+                        <button
+                          className="icon-action"
+                          aria-label={"Copy title " + (j + 1)}
+                          title={"Copy title " + (j + 1)}
+                          onClick={() => copy(title)}
+                        >
+                          <Copy />
+                        </button>
+                      </div>
+                    ))
+                  ) : f === "hashtags" ? (
+                    <>
+                      <div className="flex flex-wrap gap-2 my-4">
+                        {k.hashtags.map((h, j) => (
+                          <button
+                            key={j}
+                            className="chip"
+                            aria-label={"Remove hashtag " + h}
+                            onClick={() =>
+                              change(
+                                f,
+                                k.hashtags.filter((_, n) => n !== j),
+                              )
+                            }
+                          >
+                            {h}
+                            <X size={13} />
+                          </button>
+                        ))}
+                      </div>
+                      <form
+                        className="row"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          const t = "#" + tag.replace(/[\s#]/g, "");
+                          if (t.length > 1 && !k.hashtags.includes(t)) {
+                            change(f, [...k.hashtags, t]);
+                            type("");
+                          } else toast("Enter a new hashtag");
+                        }}
+                      >
+                        <input
+                          aria-label="New hashtag"
+                          placeholder="Add hashtag"
+                          maxLength={59}
+                          value={tag}
+                          onChange={(e) => type(e.target.value)}
+                        />
+                        <button title="Add hashtag">
+                          <Plus />
+                        </button>
+                      </form>
+                    </>
+                  ) : (
+                    <>
+                      <textarea
+                        aria-label={labels[f]}
+                        rows={f === "detailed" ? 9 : 3}
+                        maxLength={f === "short" ? 600 : 5000}
+                        value={content(k, f)}
                         onChange={(e) =>
                           change(
                             f,
-                            k.titles.map((x, index) =>
-                              index === j ? e.target.value : x,
-                            ),
+                            typeof k[f] === "string"
+                              ? e.target.value
+                              : e.target.value.split(
+                                  f === "tags" ? /,\s?/ : /\n/,
+                                ),
                           )
                         }
                       />
                       <div className="status">
-                        {j === 0 ? "Recommended · " : ""}
-                        {title.length}/100
+                        {content(k, f).length}
+                        {f === "detailed"
+                          ? "/5000"
+                          : f === "short"
+                            ? "/600"
+                            : ""}{" "}
+                        characters
                       </div>
-                    </div>
-                    <button
-                      title={"Copy title " + (j + 1)}
-                      onClick={() => copy(title)}
-                    >
-                      <Copy />
-                    </button>
-                  </div>
-                ))
-              ) : f === "hashtags" ? (
-                <>
-                  <div className="flex flex-wrap gap-2 my-4">
-                    {k.hashtags.map((h, j) => (
-                      <button
-                        key={j}
-                        className="chip"
-                        onClick={() =>
-                          change(
-                            f,
-                            k.hashtags.filter((_, n) => n !== j),
-                          )
-                        }
-                      >
-                        {h}
-                        <X size={13} />
-                      </button>
-                    ))}
-                  </div>
-                  <form
-                    className="row"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const t = "#" + tag.replace(/[\s#]/g, "");
-                      if (t.length > 1 && !k.hashtags.includes(t)) {
-                        change(f, [...k.hashtags, t]);
-                        type("");
-                      } else toast("Enter a new hashtag");
-                    }}
-                  >
-                    <input
-                      placeholder="Add hashtag"
-                      maxLength={59}
-                      value={tag}
-                      onChange={(e) => type(e.target.value)}
-                    />
-                    <button title="Add hashtag">
-                      <Plus />
-                    </button>
-                  </form>
-                </>
-              ) : (
-                <>
-                  <textarea
-                    aria-label={labels[f]}
-                    rows={f === "detailed" ? 9 : 3}
-                    maxLength={f === "short" ? 600 : 5000}
-                    value={content(k, f)}
-                    onChange={(e) =>
-                      change(
-                        f,
-                        typeof k[f] === "string"
-                          ? e.target.value
-                          : e.target.value.split(f === "tags" ? /,\s?/ : /\n/),
-                      )
-                    }
-                  />
-                  <div className="status">
-                    {content(k, f).length}
-                    {f === "detailed"
-                      ? "/5000"
-                      : f === "short"
-                        ? "/600"
-                        : ""}{" "}
-                    characters
-                  </div>
-                </>
-              )}
-            </motion.section>
-          ))}
-        </fieldset>
-        <aside>
-          <div className="panel mb-5">
-            <h3>
-              <Sparkles /> Creative director
-            </h3>
-            {p.mode !== "live" && (
-              <p>
-                Offline examples change the title only. Custom AI edits require
-                live generation.
-              </p>
-            )}
-            <select
-              aria-label="Direction"
-              value={directions.includes(instruction) ? instruction : ""}
-              onChange={(e) => set(e.target.value)}
-            >
-              {directions.map((x) => (
-                <option key={x}>{x}</option>
+                    </>
+                  )}
+                </motion.section>
               ))}
-              {p.mode === "live" && (
-                <option value="">Custom instruction</option>
+          </fieldset>
+        )}
+        <aside
+          className={
+            "editor-sidebar " + (tab === "Artwork" ? "artwork-active" : "")
+          }
+        >
+          {tab !== "Preview" && (
+            <div className="panel mb-5 director-panel">
+              <h3>
+                <Sparkles /> Creative director
+              </h3>
+              {p.mode !== "live" && (
+                <p>
+                  Offline examples change the title only. Custom AI edits
+                  require live generation.
+                </p>
               )}
-            </select>
-            {p.mode === "live" && (
-              <textarea
-                rows={2}
-                maxLength={500}
-                aria-label="Instruction"
-                value={instruction}
+              <select
+                aria-label="Direction"
+                value={directions.includes(instruction) ? instruction : ""}
                 onChange={(e) => set(e.target.value)}
-              />
-            )}
-            <button
-              className="btn mt-3"
-              disabled={!!busy || !instruction.trim()}
-              onClick={() => refine()}
-            >
-              {busy === "director" ? "Refining…" : "Preview changes"}
-            </button>
-            {busy === "director" && <div className="loader" />}
-          </div>
+              >
+                {directions.map((x) => (
+                  <option key={x}>{x}</option>
+                ))}
+                {p.mode === "live" && (
+                  <option value="">Custom instruction</option>
+                )}
+              </select>
+              {p.mode === "live" && (
+                <textarea
+                  rows={2}
+                  maxLength={500}
+                  aria-label="Instruction"
+                  value={instruction}
+                  onChange={(e) => set(e.target.value)}
+                />
+              )}
+              <button
+                className="btn mt-3"
+                disabled={!!busy || !instruction.trim()}
+                onClick={() => refine()}
+              >
+                {busy === "director" ? "Refining…" : "Preview changes"}
+              </button>
+              {busy === "director" && <div className="loader" />}
+            </div>
+          )}
           <div id="preview" className="panel preview">
             <div className="row">
               <h3>Release preview</h3>
               <button
+                className="icon-action"
+                aria-label={
+                  mobile ? "Show desktop preview" : "Show mobile preview"
+                }
                 title="Toggle mobile preview"
                 onClick={() => toggle(!mobile)}
               >
@@ -496,7 +616,7 @@ export function Editor({
               <input
                 maxLength={80}
                 value={p.channel}
-                onChange={(e) => edit({ channel: e.target.value })}
+                onChange={(e) => edit({ channel: e.target.value }, "channel")}
               />
             </label>
             <label className="btn">
@@ -512,29 +632,52 @@ export function Editor({
           </div>
         </aside>
       </div>
-      {pending && (
-        <dialog
-          aria-label="Review changes"
-          ref={(node) => {
-            if (node && !node.open) node.showModal();
-          }}
-          onCancel={() => show(null)}
+      {reset && (
+        <StudioDialog
+          title="Restore original kit?"
+          onClose={() => setReset(false)}
         >
-          <motion.div
-            className="panel"
-            initial={{ scale: 0.96 }}
-            animate={{ scale: 1 }}
-          >
+          <p>
+            Your edited release copy will be replaced with the original. You can
+            undo this action.
+          </p>
+          <div className="row dialog-actions">
+            <button className="btn" onClick={() => setReset(false)}>
+              Cancel
+            </button>
+            <button
+              className="btn primary"
+              onClick={() => {
+                edit({ kit: p.original, selected: 0 });
+                setReset(false);
+                toast("Original copy restored");
+              }}
+            >
+              Restore original
+            </button>
+          </div>
+        </StudioDialog>
+      )}
+      {pending && (
+        <StudioDialog title="Review changes" onClose={() => show(null)}>
+          <div>
             <small>{origin(pending)}</small>
-            <h3>Review changes</h3>
+
             {fields
               .filter((f) => content(k, f) !== content(pending.kit, f))
               .map((f) => (
                 <div key={f} className="my-5">
                   <b>{labels[f]}</b>
-                  <p className="whitespace-pre-wrap">
-                    {content(pending.kit, f)}
-                  </p>
+                  <div className="revision-before">
+                    <small>Before</small>
+                    <p className="whitespace-pre-wrap">{content(k, f)}</p>
+                  </div>
+                  <div className="revision-after">
+                    <small>Proposed</small>
+                    <p className="whitespace-pre-wrap">
+                      {content(pending.kit, f)}
+                    </p>
+                  </div>
                 </div>
               ))}
             <div className="row">
@@ -544,7 +687,10 @@ export function Editor({
                 onClick={() => {
                   edit({
                     kit: pending.kit,
-                    logs: [...p.logs, origin(pending) + " · Director"],
+                    logs: [
+                      ...latest.current.logs,
+                      origin(pending) + " · Director",
+                    ],
                   });
                   show(null);
                   toast("Changes applied");
@@ -554,8 +700,8 @@ export function Editor({
                 Accept changes
               </button>
             </div>
-          </motion.div>
-        </dialog>
+          </div>
+        </StudioDialog>
       )}
     </div>
   );

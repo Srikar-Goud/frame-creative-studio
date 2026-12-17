@@ -13,7 +13,6 @@ import {
   Trash2,
   Pencil,
   Copy,
-  Check,
   Search,
   Music2,
   Clapperboard,
@@ -23,6 +22,8 @@ import {
 } from "lucide-react";
 import { Home } from "./home";
 import { Editor } from "./editor";
+import { StudioDialog } from "./dialog";
+import { workspaceRoute } from "./ux";
 import { blank, examples, sample, Brief, Result, Input } from "./data";
 
 export type Project = Result & {
@@ -78,6 +79,17 @@ export default function Page() {
     [action, find] = useState(""),
     [error, fail] = useState(""),
     [enabled, live] = useState<boolean | null>(null);
+  const [modal, setModal] = useState<{
+    kind: "rename" | "delete" | "clear" | "reset" | "new" | "example";
+    id?: string;
+  } | null>(null);
+  const [rename, setRename] = useState("");
+  const [menu, setMenu] = useState(false);
+  const [cancelRequest, setCancelRequest] = useState<AbortController | null>(
+    null,
+  );
+  const generation = useRef<AbortController | null>(null);
+  const activeId = useRef("");
   const dialog = useRef<HTMLDialogElement>(null),
     toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const p = projects.find((x) => x.id === id);
@@ -86,15 +98,19 @@ export default function Page() {
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => notify(""), 3200);
   }
-  function go(page: string) {
+  function go(page: string, projectId = "") {
+    setMenu(false);
+    if (generation.current && page !== "Studio") generation.current.abort();
     palette(false);
     find("");
     fail("");
     setView(page);
     window.scrollTo(0, 0);
-    if (location.hash !== "#" + page) history.pushState(null, "", "#" + page);
+    const hash = "#" + page + (projectId ? "/" + projectId : "");
+    if (location.hash !== hash) history.pushState(null, "", hash);
   }
   function start(i = 0) {
+    generation.current?.abort();
     setBrief(blank(!!i));
     go("Studio");
   }
@@ -103,14 +119,22 @@ export default function Page() {
       const list = JSON.parse(localStorage.getItem(key) || "[]");
       if (Array.isArray(list)) store(list);
       setLight(localStorage.theme === "light");
-      select(localStorage.active || "");
+      activeId.current = localStorage.active || "";
+      select(activeId.current);
       if (localStorage.draft) setBrief(JSON.parse(localStorage.draft));
     } catch {
       toast("Local storage unavailable or damaged.");
     }
     function route() {
-      const page = location.hash.slice(1);
-      setView([...pages, "Editor"].includes(page) ? page : "Overview");
+      if (location.hash === "#inside") return;
+      const next = workspaceRoute(location.hash, activeId.current);
+      if (next.page !== "Studio") generation.current?.abort();
+      if (next.page === "Editor") {
+        activeId.current = next.id;
+        select(next.id);
+      }
+      setView(next.page);
+      setMenu(false);
     }
     route();
     init(true);
@@ -119,7 +143,12 @@ export default function Page() {
       .then((x) => live(x.enabled))
       .catch(() => live(false));
     window.addEventListener("popstate", route);
-    return () => window.removeEventListener("popstate", route);
+    window.addEventListener("hashchange", route);
+    return () => {
+      window.removeEventListener("popstate", route);
+      window.removeEventListener("hashchange", route);
+      generation.current?.abort();
+    };
   }, []);
   useEffect(() => {
     if (!ready) return;
@@ -167,7 +196,8 @@ export default function Page() {
   }
   function open(x: Project) {
     select(x.id);
-    go("Editor");
+    activeId.current = x.id;
+    go("Editor", x.id);
   }
   function add(x: Project) {
     store((list) => [x, ...list]);
@@ -194,12 +224,14 @@ export default function Page() {
     else
       create(b, { mode: "sample", model: null, durationMs: 0, kit: sample(b) });
   }
-  async function request(input: Input): Promise<Result> {
+  async function request(input: Input, signal?: AbortSignal): Promise<Result> {
     const res = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(input),
-      signal: AbortSignal.timeout(57000),
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(57000)])
+        : AbortSignal.timeout(57000),
     });
     const data = await res.json();
     if (data.error)
@@ -211,11 +243,16 @@ export default function Page() {
     return data;
   }
   async function generate() {
-    if (busy) return;
+    if (generation.current) return;
+    const controller = new AbortController();
+    generation.current = controller;
+    setCancelRequest(controller);
     load(true);
     fail("");
     try {
-      const r = await request({ brief });
+      const r = await request({ brief }, controller.signal);
+      if (controller.signal.aborted) return;
+      generation.current = null;
       create(brief, r);
       toast(
         r.mode === "live"
@@ -223,11 +260,14 @@ export default function Page() {
           : "Demo kit created • No live AI output",
       );
     } catch (e) {
+      if (controller.signal.aborted) return;
       fail(
         (e instanceof Error ? e.message : "Connection failed.") +
           " Check your brief or connection and try again.",
       );
     } finally {
+      generation.current = null;
+      setCancelRequest(null);
       load(false);
     }
   }
@@ -259,6 +299,16 @@ export default function Page() {
   return (
     <MotionConfig reducedMotion="user">
       <div className={"app " + (light ? "light" : "")}>
+        <a
+          className="skip-link"
+          href="#main-content"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById("main-content")?.focus();
+          }}
+        >
+          Skip to content
+        </a>
         <header className={home ? "overlay" : ""}>
           <button aria-label="FRAME home" onClick={() => go("Overview")}>
             <Logo />
@@ -269,6 +319,11 @@ export default function Page() {
                 key={page}
                 className={
                   page === view || (editor && page === "Studio") ? "active" : ""
+                }
+                aria-current={
+                  page === view || (editor && page === "Studio")
+                    ? "page"
+                    : undefined
                 }
                 onClick={() => go(page)}
               >
@@ -282,8 +337,15 @@ export default function Page() {
               aria-label="Command palette"
               onClick={() => palette(true)}
             >
-              <Command className="desktop" />
-              <Menu className="mobile" />
+              <Command />
+            </button>
+            <button
+              className="mobile mobile-menu-button icon-action"
+              aria-label="Navigation menu"
+              aria-expanded={menu}
+              onClick={() => setMenu(!menu)}
+            >
+              <Menu />
             </button>
             <button
               title="Toggle theme"
@@ -297,17 +359,40 @@ export default function Page() {
                 Enter Studio <ArrowUpRight />
               </button>
             ) : (
-              <button className="btn" onClick={() => start()}>
+              <button
+                className="btn"
+                onClick={() =>
+                  view === "Studio" && (brief.name || brief.concept)
+                    ? setModal({ kind: "new" })
+                    : start()
+                }
+              >
                 <Plus />
                 New project
               </button>
             )}
           </div>
         </header>
+        {menu && (
+          <nav className="mobile-navigation" aria-label="Mobile navigation">
+            {pages.map((page) => (
+              <button
+                key={page}
+                aria-current={page === view ? "page" : undefined}
+                onClick={() => go(page)}
+              >
+                {page}
+              </button>
+            ))}
+          </nav>
+        )}
         <motion.main
+          id="main-content"
+          tabIndex={-1}
           key={view}
-          initial={{ opacity: 0.65 }}
-          animate={{ opacity: 1 }}
+          initial={{ opacity: 0.75, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.22 }}
         >
           {home ? (
             <Home start={start} open={demo} />
@@ -389,8 +474,12 @@ export default function Page() {
                       className="link"
                       type="button"
                       onClick={() => {
-                        setBrief(examples[+(brief.mode === "Music")]);
-                        toast("Example brief loaded");
+                        if (brief.name || brief.concept)
+                          setModal({ kind: "example" });
+                        else {
+                          setBrief(examples[+(brief.mode === "Music")]);
+                          toast("Example brief loaded");
+                        }
                       }}
                     >
                       <Sparkles /> Use example brief
@@ -488,7 +577,7 @@ export default function Page() {
                     <div className="row mt-6">
                       <button
                         type="button"
-                        onClick={() => setBrief(blank(brief.mode === "Music"))}
+                        onClick={() => setModal({ kind: "reset" })}
                       >
                         <RotateCcw />
                         Reset
@@ -503,7 +592,25 @@ export default function Page() {
                       </button>
                     </div>
                   </fieldset>
-                  {busy && <div className="loader" />}
+                  {busy && (
+                    <div className="generation-state" role="status">
+                      <div className="loader" />
+                      <p>
+                        Preparing your release kit. This may take up to a
+                        minute.
+                      </p>
+                      <button
+                        type="button"
+                        className="btn"
+                        onClick={() => {
+                          cancelRequest?.abort();
+                          toast("Stopped waiting. Your brief is preserved.");
+                        }}
+                      >
+                        Cancel waiting
+                      </button>
+                    </div>
+                  )}
                   {error && <p role="alert">{error}</p>}
                 </form>
                 <aside>
@@ -527,12 +634,12 @@ export default function Page() {
                       {enabled === null
                         ? "Checking connection"
                         : enabled
-                          ? "Gemini routing"
+                          ? "Live AI configured"
                           : "Demo mode"}
                     </small>
                     <p>
                       {enabled
-                        ? "gemini-3.8-flash → gemini-3.5-flash-lite"
+                        ? "Gemini access is verified when a generation succeeds."
                         : enabled === false
                           ? "Live routing unavailable. Demo kits use local English templates."
                           : "Checking server settings…"}
@@ -612,24 +719,21 @@ export default function Page() {
                       {[Star, Pencil, Copy, Trash2].map((Icon, i) => (
                         <button
                           key={i}
+                          className="icon-action"
+                          aria-label={
+                            ["Favorite", "Rename", "Duplicate", "Delete"][i] +
+                            " " +
+                            x.brief.name
+                          }
+                          aria-pressed={i === 0 ? x.fav : undefined}
                           title={
                             ["Favorite", "Rename", "Duplicate", "Delete"][i]
                           }
                           onClick={() => {
                             if (i === 0) update({ ...x, fav: !x.fav });
                             if (i === 1) {
-                              const name = prompt(
-                                "Project name",
-                                x.brief.name,
-                              )?.trim();
-                              if (name)
-                                update({
-                                  ...x,
-                                  brief: {
-                                    ...x.brief,
-                                    name: name.slice(0, 80),
-                                  },
-                                });
+                              setRename(x.brief.name);
+                              setModal({ kind: "rename", id: x.id });
                             }
                             if (i === 2) {
                               store([
@@ -645,8 +749,7 @@ export default function Page() {
                               ]);
                               toast("Project duplicated");
                             }
-                            if (i === 3 && confirm("Delete this project?"))
-                              store(projects.filter((v) => v.id !== x.id));
+                            if (i === 3) setModal({ kind: "delete", id: x.id });
                           }}
                         >
                           <Icon
@@ -677,10 +780,7 @@ export default function Page() {
               {!!projects.length && (
                 <button
                   onClick={() => {
-                    if (
-                      confirm("Permanently delete all projects on this device?")
-                    )
-                      store([]);
+                    setModal({ kind: "clear" });
                   }}
                 >
                   <Trash2 /> Clear history
@@ -689,6 +789,82 @@ export default function Page() {
             </div>
           )}
         </motion.main>
+        {modal && (
+          <StudioDialog
+            title={
+              {
+                rename: "Rename project",
+                delete: "Delete project?",
+                clear: "Clear project history?",
+                reset: "Reset brief?",
+                new: "Start a new project?",
+                example: "Replace brief with example?",
+              }[modal.kind]
+            }
+            onClose={() => setModal(null)}
+          >
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (modal.kind === "rename" && rename.trim())
+                  store((list) =>
+                    list.map((x) =>
+                      x.id === modal.id
+                        ? { ...x, brief: { ...x.brief, name: rename.trim() } }
+                        : x,
+                    ),
+                  );
+                if (modal.kind === "delete")
+                  store((list) => list.filter((x) => x.id !== modal.id));
+                if (modal.kind === "clear") store([]);
+                if (modal.kind === "reset")
+                  setBrief(blank(brief.mode === "Music"));
+                if (modal.kind === "example")
+                  setBrief(examples[+(brief.mode === "Music")]);
+                if (modal.kind === "new") start();
+                setModal(null);
+              }}
+            >
+              {modal.kind === "rename" ? (
+                <label>
+                  Project name
+                  <input
+                    autoFocus
+                    required
+                    maxLength={80}
+                    value={rename}
+                    onChange={(e) => setRename(e.target.value)}
+                  />
+                </label>
+              ) : (
+                <p>
+                  {modal.kind === "clear"
+                    ? "All projects stored on this device will be removed."
+                    : modal.kind === "delete"
+                      ? "This project will be removed from this device."
+                      : "Your current brief will be replaced."}
+                </p>
+              )}
+              <div className="row dialog-actions">
+                <button
+                  type="button"
+                  autoFocus={modal.kind !== "rename"}
+                  className="btn"
+                  onClick={() => setModal(null)}
+                >
+                  Cancel
+                </button>
+                <button
+                  className="btn primary"
+                  type="submit"
+                  disabled={modal.kind === "rename" && !rename.trim()}
+                >
+                  {modal.kind === "rename" ? "Save name" : "Confirm"}
+                </button>
+              </div>
+            </form>
+          </StudioDialog>
+        )}
         <dialog
           ref={dialog}
           onCancel={() => palette(false)}
@@ -745,7 +921,6 @@ export default function Page() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0 }}
             >
-              <Check />
               {message}
             </motion.div>
           )}
