@@ -19,12 +19,15 @@ import {
   Sparkles,
   RotateCcw,
   ChevronRight,
+  UserRound,
 } from "lucide-react";
 import { briefIssues, genres } from "./ux";
 import { newestFirst, migrateDate } from "./ux";
 import { clientFields, templates } from "./publishing";
 import { readImage, writeImages } from "./images";
 import { Thumbnail } from "./artwork";
+import { useAccount } from "./use-account";
+import { useCloudProjects } from "./use-cloud-projects";
 import { Home } from "./home";
 import { Editor } from "./editor";
 import { StudioDialog } from "./dialog";
@@ -74,7 +77,7 @@ function Logo() {
 export default function Page() {
   const [view, setView] = useState("Overview"),
     [light, setLight] = useState(false),
-    [projects, store] = useState<Project[]>([]),
+    [guestProjects, storeGuest] = useState<Project[]>([]),
     [id, select] = useState(""),
     [ready, init] = useState(false),
     [saved, save] = useState(false);
@@ -105,6 +108,34 @@ export default function Page() {
   const activeId = useRef("");
   const dialog = useRef<HTMLDialogElement>(null),
     toastTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const account = useAccount();
+  const owner = account.user?.id || "";
+  const cloud = useCloudProjects(account.client, owner);
+  const projects = owner ? cloud.projects : guestProjects;
+  const store = owner ? cloud.store : storeGuest;
+  const [accountOpen, showAccount] = useState(false);
+  const previousOwner = useRef("");
+  useEffect(() => {
+    if (previousOwner.current === owner) return;
+    previousOwner.current = owner;
+    generation.current?.abort();
+    if (owner) setBrief(blank());
+    else {
+      try {
+        const draft = localStorage.getItem("draft");
+        setBrief(
+          draft ? { ...JSON.parse(draft), length: "Detailed" } : blank(),
+        );
+      } catch {
+        setBrief(blank());
+      }
+    }
+    setModal(null);
+    if (!owner && location.hash.startsWith("#Editor")) go("Projects");
+  }, [owner]);
+  useEffect(() => {
+    if (account.error) showAccount(true);
+  }, [account.error]);
   const p = projects.find((x) => x.id === id);
   const [attempted, validate] = useState(false);
   const issues = attempted ? briefIssues(brief) : {};
@@ -176,7 +207,7 @@ export default function Page() {
             }),
           );
           if (!active) return;
-          store(restored);
+          storeGuest(restored);
         }
         setLight(document.documentElement.classList.contains("light"));
         activeId.current = localStorage.active || "";
@@ -224,7 +255,7 @@ export default function Page() {
     writes.current = writes.current.then(async () => {
       const images = new Map<string, string>();
       const changes = new Map<string, string | undefined>();
-      for (const project of projects)
+      for (const project of guestProjects)
         if (project.image) {
           images.set(project.id, project.image);
           if (media.current.get(project.id) !== project.image)
@@ -242,7 +273,9 @@ export default function Page() {
       try {
         localStorage.setItem(
           key,
-          JSON.stringify(projects.map(({ image, ...metadata }) => metadata)),
+          JSON.stringify(
+            guestProjects.map(({ image, ...metadata }) => metadata),
+          ),
         );
         if (current) save(true);
       } catch {
@@ -252,9 +285,9 @@ export default function Page() {
     return () => {
       current = false;
     };
-  }, [projects, ready]);
+  }, [guestProjects, ready]);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || owner || account.checking) return;
     function flush() {
       try {
         localStorage.draft = JSON.stringify(brief);
@@ -269,7 +302,7 @@ export default function Page() {
       clearTimeout(timer);
       window.removeEventListener("pagehide", flush);
     };
-  }, [brief, ready]);
+  }, [brief, ready, owner, account.checking]);
   useEffect(() => {
     if (!ready) return;
     document.documentElement.classList.toggle("light", light);
@@ -292,7 +325,7 @@ export default function Page() {
       heading.tabIndex = -1;
       heading.focus({ preventScroll: true });
     }
-  }, [view, ready, id]);
+  }, [view, ready, id, p?.brief.name]);
   useEffect(() => {
     function keyboard(e: KeyboardEvent) {
       if (
@@ -364,6 +397,7 @@ export default function Page() {
     });
   }
   function demo(i: number) {
+    if (account.checking || (owner && !cloud.loaded)) return;
     const b = examples[i],
       existing = projects.find(
         (x) => x.mode === "sample" && x.brief.name === b.name,
@@ -428,6 +462,17 @@ export default function Page() {
         showHelp(true);
       },
     },
+    ...(account.client
+      ? [
+          {
+            name: "Account",
+            run: () => {
+              palette(false);
+              showAccount(true);
+            },
+          },
+        ]
+      : []),
     { name: "New project", run: () => start() },
     { name: "Explore sample", run: () => demo(0) },
     {
@@ -465,7 +510,11 @@ export default function Page() {
         >
           Skip to content
         </a>
-        <header className={home ? "overlay" : ""}>
+        <header
+          className={
+            (home ? "overlay " : "") + (account.client ? "has-account" : "")
+          }
+        >
           <button aria-label="FRAME home" onClick={() => go("Overview")}>
             <Logo />
           </button>
@@ -510,6 +559,16 @@ export default function Page() {
             >
               {light ? <Moon /> : <Sun />}
             </button>
+            {account.client && (
+              <button
+                className="account-trigger"
+                aria-label="Account"
+                title="Account"
+                onClick={() => showAccount(true)}
+              >
+                <UserRound />
+              </button>
+            )}
             {home ? (
               <button className="btn glass" onClick={() => go("Studio")}>
                 Enter Studio <ArrowUpRight />
@@ -551,7 +610,27 @@ export default function Page() {
           transition={{ duration: 0.22 }}
         >
           {home ? (
-            <Home go={go} start={start} open={demo} />
+            <Home
+              go={go}
+              start={start}
+              open={(index) => {
+                if (account.checking || (owner && !cloud.loaded))
+                  go("Projects");
+                else demo(index);
+              }}
+            />
+          ) : account.checking || (owner && !cloud.loaded) ? (
+            <div className="wrap">
+              <h1>Projects</h1>
+              <p role="status">
+                {account.checking ? "Checking account…" : cloud.status}
+              </p>
+              {!account.checking && (
+                <button className="btn" onClick={cloud.retry}>
+                  Retry loading
+                </button>
+              )}
+            </div>
           ) : editor ? (
             <Editor
               key={p.id}
@@ -559,7 +638,9 @@ export default function Page() {
               update={update}
               request={request}
               toast={toast}
-              saved={saved}
+              saveStatus={
+                owner ? cloud.status : saved ? "Saved locally" : "Unsaved"
+              }
               retryUntil={retryUntil}
               back={() => {
                 replaceBrief({ ...p.brief, length: "Detailed" });
@@ -852,6 +933,7 @@ export default function Page() {
                       · Ctrl / ⌘ + Enter to generate
                     </p>
                   </div>
+                  {owner && <p role="status">{cloud.status}</p>}
                   {projects.length > 0 && (
                     <div className="panel mt-5">
                       <small>Recent projects</small>
@@ -872,7 +954,8 @@ export default function Page() {
             </div>
           ) : (
             <div className="wrap">
-              <small>Local workspace</small>
+              <small>{owner ? "Account workspace" : "Local workspace"}</small>
+              {owner && <p role="status">{cloud.status}</p>}
               <h1>
                 Projects<span>.</span>
               </h1>
@@ -999,6 +1082,49 @@ export default function Page() {
             </div>
           )}
         </motion.main>
+        {accountOpen && (
+          <StudioDialog title="Account" onClose={() => showAccount(false)}>
+            {account.error && <p role="alert">{account.error}</p>}
+            {account.checking ? (
+              <p role="status">Checking session…</p>
+            ) : owner ? (
+              <div className="account-actions">
+                <p>{account.user?.email}</p>
+                <p role="status">{cloud.status}</p>
+                {cloud.status.includes("failed") ||
+                cloud.status.startsWith("Could not") ? (
+                  <button className="btn" onClick={cloud.retry}>
+                    Retry sync
+                  </button>
+                ) : null}
+                {cloud.loaded &&
+                  guestProjects.some(
+                    (g) => !projects.some((p) => p.id === g.id),
+                  ) && (
+                    <button
+                      className="btn"
+                      onClick={() => cloud.importLocal(guestProjects)}
+                    >
+                      Import local projects
+                    </button>
+                  )}
+                <button className="btn" onClick={() => void account.signOut()}>
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <div className="account-actions">
+                <p>Sign in to access your projects on other devices.</p>
+                <button
+                  className="btn primary"
+                  onClick={() => void account.signIn()}
+                >
+                  Continue with Google
+                </button>
+              </div>
+            )}
+          </StudioDialog>
+        )}
         {help && (
           <StudioDialog
             title="Keyboard shortcuts"
