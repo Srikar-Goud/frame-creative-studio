@@ -1,0 +1,562 @@
+"use client";
+import { useState, useEffect, useRef } from "react";
+import { motion } from "motion/react";
+import {
+  Copy,
+  Heart,
+  Undo2,
+  RotateCcw,
+  Smartphone,
+  Monitor,
+  Upload,
+  RefreshCw,
+  ArrowLeft,
+  Sparkles,
+  Download,
+  X,
+  Check,
+  Plus,
+} from "lucide-react";
+import { Kit, Input, Result, labels, sample, localRevision } from "./data";
+import { Project, origin } from "./workspace";
+type Field = keyof Kit;
+const fields = Object.keys(labels) as Field[];
+function content(k: Kit, f: Field) {
+  const value = k[f];
+  return typeof value === "string"
+    ? value
+    : value.join(f === "tags" ? ", " : f === "hashtags" ? " " : "\n");
+}
+const directions = [
+  "Make the title more cinematic",
+  "Make copy more emotional",
+  "Make copy more concise",
+  "Make language more professional",
+  "Explore a different creative direction",
+];
+export function Editor({
+  p,
+  update,
+  request,
+  toast,
+  saved,
+  back,
+}: {
+  p: Project;
+  update: (p: Project) => void;
+  request: (body: Input) => Promise<Result>;
+  toast: (s: string) => void;
+  saved: boolean;
+  back: () => void;
+}) {
+  const [mobile, toggle] = useState(false),
+    [instruction, set] = useState(directions[0]),
+    [pending, show] = useState<Result | null>(null),
+    [busy, wait] = useState(""),
+    [error, fail] = useState(""),
+    [tag, type] = useState(""),
+    [length, choose] = useState<"short" | "detailed">(
+      p.brief.length === "Short" ? "short" : "detailed",
+    );
+  const past = useRef<Project[]>([]),
+    k = p.kit;
+  function edit(patch: Partial<Project>) {
+    past.current = [...past.current.slice(-49), p];
+    update({ ...p, ...patch });
+  }
+  function change(f: Field, value: string | string[]) {
+    edit({ kit: { ...k, [f]: value } });
+  }
+  function undo() {
+    const prev = past.current.pop();
+    if (prev) {
+      update(prev);
+      toast("Change undone");
+    } else toast("Nothing to undo");
+  }
+  function serialize(md = false) {
+    return (
+      (md ? "# " : "") +
+      p.brief.name +
+      "\n" +
+      p.logs.join(" • ") +
+      "\nSelected title — " +
+      k.titles[p.selected] +
+      "\n\n" +
+      fields
+        .map((f) => (md ? "## " : "") + labels[f] + "\n" + content(k, f))
+        .join("\n\n")
+    );
+  }
+  async function copy(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      toast("Copied to clipboard");
+    } catch {
+      toast("Clipboard access denied. Select and copy manually.");
+    }
+  }
+  function download(ext: string) {
+    const text =
+      ext === "json"
+        ? JSON.stringify(
+            {
+              project: p.brief,
+              selected: k.titles[p.selected],
+              generations: p.logs,
+              ...k,
+            },
+            null,
+            2,
+          )
+        : serialize(ext === "md");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(
+      new Blob([text], { type: "text/plain;charset=utf-8" }),
+    );
+    a.download = p.brief.name + "." + ext;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast("Download started");
+  }
+  useEffect(() => {
+    function key(e: KeyboardEvent) {
+      if (!e.metaKey && !e.ctrlKey) return;
+      if (e.key === "s") {
+        e.preventDefault();
+        download("txt");
+      }
+      if (
+        e.key === "z" &&
+        !["INPUT", "TEXTAREA"].includes((e.target as HTMLElement).tagName) &&
+        !busy &&
+        !pending
+      ) {
+        e.preventDefault();
+        undo();
+      }
+    }
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  });
+  async function refine(section?: Field) {
+    wait(section || "director");
+    fail("");
+    try {
+      const input = {
+        brief: p.brief,
+        current: k,
+        section,
+        instruction: section ? undefined : instruction,
+      };
+      const r: Result =
+        p.mode === "sample"
+          ? { ...p, kit: sample(p.brief, input.instruction, p.logs.length) }
+          : await request(input);
+      if (r.mode === "demo" && p.mode === "live") {
+        toast("Gemini unavailable. Live copy preserved.");
+        fail(
+          (r.reason || "Unavailable") +
+            " Your live kit was kept. " +
+            (r.retryAfter ? "Retry in " + r.retryAfter + "s." : ""),
+        );
+        return;
+      }
+      if (r.mode !== "live") r.kit = localRevision(k, r.kit, section);
+      if (section) {
+        const kit = { ...k, [section]: r.kit[section] };
+        if (section === "titles" && r.mode === "live")
+          kit.recommendation = r.kit.recommendation;
+        edit({ kit, logs: [...p.logs, origin(r) + " · " + labels[section]] });
+        toast(origin(r) + " • Section updated");
+      } else show(r);
+    } catch (e) {
+      toast("Refinement failed. Try again.");
+      fail(e instanceof Error ? e.message : "Unable to refine. Try again.");
+    } finally {
+      wait("");
+    }
+  }
+  async function upload(file?: File) {
+    if (!file) return;
+    try {
+      if (
+        file.size > 10000000 ||
+        !["image/png", "image/jpeg", "image/webp"].includes(file.type)
+      )
+        throw Error();
+      const bitmap = await createImageBitmap(file),
+        canvas = document.createElement("canvas");
+      canvas.width = 800;
+      canvas.height = 450;
+      const scale = Math.max(800 / bitmap.width, 450 / bitmap.height);
+      canvas
+        .getContext("2d")!
+        .drawImage(
+          bitmap,
+          (800 - bitmap.width * scale) / 2,
+          (450 - bitmap.height * scale) / 2,
+          bitmap.width * scale,
+          bitmap.height * scale,
+        );
+      bitmap.close();
+      edit({ image: canvas.toDataURL("image/webp", 0.8) });
+      toast("Thumbnail updated");
+    } catch {
+      toast("Choose a JPG, PNG or WebP under 10 MB.");
+    }
+  }
+  return (
+    <div className="wrap">
+      <div className="row">
+        <button onClick={back}>
+          <ArrowLeft /> Edit brief
+        </button>
+        <span className="status">{saved ? "Saved locally" : "Unsaved"}</span>
+      </div>
+      <h1>{p.brief.name}</h1>
+      <p className="source">
+        {origin(p)}{" "}
+        {p.mode === "demo" &&
+          [
+            p.reason,
+            p.retryAfter ? "Retry in " + p.retryAfter + "s." : "",
+            "Local English templates only.",
+          ].join(" ")}{" "}
+        {p.mode === "sample" && "Local examples only. No quota used."}
+      </p>
+      {p.logs.length > 1 && (
+        <details>
+          <summary>Generation history</summary>
+          {p.logs.map((s, i) => (
+            <p key={i}>{s}</p>
+          ))}
+        </details>
+      )}
+      <div className="flex gap-3 flex-wrap my-6">
+        <a
+          className="btn mobile"
+          href="#preview"
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById("preview")?.scrollIntoView();
+          }}
+        >
+          Preview
+        </a>
+        <button className="btn primary" onClick={() => copy(serialize())}>
+          <Copy /> Copy kit
+        </button>
+        <button
+          className="btn"
+          disabled={!!busy}
+          onClick={undo}
+          title="Ctrl / Cmd + Z"
+        >
+          <Undo2 /> Undo
+        </button>
+        <button
+          className="btn"
+          disabled={!!busy}
+          onClick={() => {
+            edit({ kit: p.original, selected: 0 });
+            toast("Original copy restored");
+          }}
+        >
+          <RotateCcw />
+          Reset kit
+        </button>
+        {["txt", "md", "json"].map((t) => (
+          <button key={t} className="btn" onClick={() => download(t)}>
+            <Download />
+            {t.toUpperCase()}
+          </button>
+        ))}
+      </div>
+      {error && (
+        <p className="failure" role="alert">
+          {error}
+        </p>
+      )}
+      <div className="studio">
+        <fieldset disabled={!!busy} className="min-w-0">
+          {fields.map((f, i) => (
+            <motion.section
+              key={f}
+              className="panel mb-4"
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: Math.min(i, 4) * 0.035 }}
+            >
+              <div className="row">
+                <h3>{labels[f]}</h3>
+                <div className="flex gap-4">
+                  <button
+                    title={"Regenerate " + labels[f]}
+                    onClick={() => refine(f)}
+                  >
+                    <RefreshCw className={busy === f ? "animate-spin" : ""} />
+                  </button>
+                  <button
+                    title={"Copy " + labels[f]}
+                    onClick={() => copy(content(k, f))}
+                  >
+                    <Copy />
+                  </button>
+                </div>
+              </div>
+              {busy === f && <div className="loader" />}
+              {f === "titles" ? (
+                k.titles.map((title, j) => (
+                  <div key={j} className="row mt-3">
+                    <button
+                      title="Select favorite title"
+                      aria-pressed={p.selected === j}
+                      onClick={() => edit({ selected: j })}
+                    >
+                      <Heart
+                        fill={p.selected === j ? "currentColor" : "none"}
+                      />
+                    </button>
+                    <div className="grow min-w-0">
+                      <input
+                        aria-label={"Title " + (j + 1)}
+                        value={title}
+                        maxLength={100}
+                        onChange={(e) =>
+                          change(
+                            f,
+                            k.titles.map((x, index) =>
+                              index === j ? e.target.value : x,
+                            ),
+                          )
+                        }
+                      />
+                      <div className="status">
+                        {j === 0 ? "Recommended · " : ""}
+                        {title.length}/100
+                      </div>
+                    </div>
+                    <button
+                      title={"Copy title " + (j + 1)}
+                      onClick={() => copy(title)}
+                    >
+                      <Copy />
+                    </button>
+                  </div>
+                ))
+              ) : f === "hashtags" ? (
+                <>
+                  <div className="flex flex-wrap gap-2 my-4">
+                    {k.hashtags.map((h, j) => (
+                      <button
+                        key={j}
+                        className="chip"
+                        onClick={() =>
+                          change(
+                            f,
+                            k.hashtags.filter((_, n) => n !== j),
+                          )
+                        }
+                      >
+                        {h}
+                        <X size={13} />
+                      </button>
+                    ))}
+                  </div>
+                  <form
+                    className="row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const t = "#" + tag.replace(/[\s#]/g, "");
+                      if (t.length > 1 && !k.hashtags.includes(t)) {
+                        change(f, [...k.hashtags, t]);
+                        type("");
+                      } else toast("Enter a new hashtag");
+                    }}
+                  >
+                    <input
+                      placeholder="Add hashtag"
+                      maxLength={59}
+                      value={tag}
+                      onChange={(e) => type(e.target.value)}
+                    />
+                    <button title="Add hashtag">
+                      <Plus />
+                    </button>
+                  </form>
+                </>
+              ) : (
+                <>
+                  <textarea
+                    aria-label={labels[f]}
+                    rows={f === "detailed" ? 9 : 3}
+                    maxLength={f === "short" ? 600 : 5000}
+                    value={content(k, f)}
+                    onChange={(e) =>
+                      change(
+                        f,
+                        typeof k[f] === "string"
+                          ? e.target.value
+                          : e.target.value.split(f === "tags" ? /,\s?/ : /\n/),
+                      )
+                    }
+                  />
+                  <div className="status">
+                    {content(k, f).length}
+                    {f === "detailed"
+                      ? "/5000"
+                      : f === "short"
+                        ? "/600"
+                        : ""}{" "}
+                    characters
+                  </div>
+                </>
+              )}
+            </motion.section>
+          ))}
+        </fieldset>
+        <aside>
+          <div className="panel mb-5">
+            <h3>
+              <Sparkles /> Creative director
+            </h3>
+            {p.mode !== "live" && (
+              <p>
+                Offline examples change the title only. Custom AI edits require
+                live generation.
+              </p>
+            )}
+            <select
+              aria-label="Direction"
+              value={directions.includes(instruction) ? instruction : ""}
+              onChange={(e) => set(e.target.value)}
+            >
+              {directions.map((x) => (
+                <option key={x}>{x}</option>
+              ))}
+              {p.mode === "live" && (
+                <option value="">Custom instruction</option>
+              )}
+            </select>
+            {p.mode === "live" && (
+              <textarea
+                rows={2}
+                maxLength={500}
+                aria-label="Instruction"
+                value={instruction}
+                onChange={(e) => set(e.target.value)}
+              />
+            )}
+            <button
+              className="btn mt-3"
+              disabled={!!busy || !instruction.trim()}
+              onClick={() => refine()}
+            >
+              {busy === "director" ? "Refining…" : "Preview changes"}
+            </button>
+            {busy === "director" && <div className="loader" />}
+          </div>
+          <div id="preview" className="panel preview">
+            <div className="row">
+              <h3>Release preview</h3>
+              <button
+                title="Toggle mobile preview"
+                onClick={() => toggle(!mobile)}
+              >
+                {mobile ? <Monitor /> : <Smartphone />}
+              </button>
+            </div>
+            <motion.div layout className={"screen " + (mobile ? "phone" : "")}>
+              <img
+                alt="Release thumbnail"
+                src={
+                  p.image ||
+                  (p.brief.mode === "Music" ? "/music.webp" : "/film.webp")
+                }
+              />
+              <h3>{k.titles[p.selected]}</h3>
+              <b>{p.channel}</b>
+              <p>{k[length]}</p>
+              <span>{k.hashtags.join(" ")}</span>
+            </motion.div>
+            <div className="seg">
+              {(["short", "detailed"] as const).map((x) => (
+                <button
+                  key={x}
+                  aria-pressed={x === length}
+                  onClick={() => choose(x)}
+                >
+                  {x}
+                </button>
+              ))}
+            </div>
+            <label>
+              Channel name
+              <input
+                maxLength={80}
+                value={p.channel}
+                onChange={(e) => edit({ channel: e.target.value })}
+              />
+            </label>
+            <label className="btn">
+              <Upload />
+              Upload thumbnail
+              <input
+                className="sr-only"
+                type="file"
+                accept="image/png,image/webp,image/jpeg"
+                onChange={(e) => upload(e.target.files?.[0])}
+              />
+            </label>
+          </div>
+        </aside>
+      </div>
+      {pending && (
+        <dialog
+          aria-label="Review changes"
+          ref={(node) => {
+            if (node && !node.open) node.showModal();
+          }}
+          onCancel={() => show(null)}
+        >
+          <motion.div
+            className="panel"
+            initial={{ scale: 0.96 }}
+            animate={{ scale: 1 }}
+          >
+            <small>{origin(pending)}</small>
+            <h3>Review changes</h3>
+            {fields
+              .filter((f) => content(k, f) !== content(pending.kit, f))
+              .map((f) => (
+                <div key={f} className="my-5">
+                  <b>{labels[f]}</b>
+                  <p className="whitespace-pre-wrap">
+                    {content(pending.kit, f)}
+                  </p>
+                </div>
+              ))}
+            <div className="row">
+              <button onClick={() => show(null)}>Discard</button>
+              <button
+                className="btn primary"
+                onClick={() => {
+                  edit({
+                    kit: pending.kit,
+                    logs: [...p.logs, origin(pending) + " · Director"],
+                  });
+                  show(null);
+                  toast("Changes applied");
+                }}
+              >
+                <Check />
+                Accept changes
+              </button>
+            </div>
+          </motion.div>
+        </dialog>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,52 @@
+# FRAME — Creative Intelligence Studio
+
+A film and music release workspace for TheMoonDevs & Zone Studios' Vibe Coder challenge. Turn a short brief into editable YouTube metadata, thumbnail directions, promotional copy and short-form ideas.
+
+## Run locally
+
+Use Node.js 22.13+ or 24 and npm.
+
+```sh
+npm ci
+cp .env.example .env.local
+npm run dev
+```
+
+Open http://localhost:3000. **Explore sample** opens a local project without contacting Gemini. Use the arrows to switch between film and music. **Enter Studio** opens the brief. Choose a mode, use an example or fill in the fields, and generate a kit. The header Studio link resumes a draft.
+
+For production verification run `npm test`, `npm run build` and `npm start`. The tests inject failures and intercept Google SDK requests locally. No provider key is needed for tests.
+
+## Server configuration
+
+Set these in .env.local or the host's private environment, then restart. Keep .env.local out of version control. Never use NEXT_PUBLIC_ for credentials. Replace any key pasted into chat or committed to a repository.
+
+| Variable | Value |
+| --- | --- |
+| GEMINI_API_KEY | One Gemini Developer API key. Empty enables local demo templates. |
+| GEMINI_MODEL | gemini-3.8-flash |
+| GEMINI_FALLBACK_MODEL | gemini-3.5-flash-lite |
+| FRAME_REQUESTS_PER_MINUTE | 10 by default per running instance and client IP on Vercel, shared locally |
+
+The two IDs are pinned. An unexpected configuration disables live requests. Verify availability and free-tier eligibility in Google AI Studio for your project and region before connecting a key. FRAME cannot inspect billing. Use a project without billing enabled if charges must be impossible. The router never selects a third model.
+
+## Architecture
+
+- Next.js App Router, TypeScript, Tailwind CSS and Lucide React. The landing page uses locally hosted fonts and original WebP scenes. Space Grotesk and italic Instrument Serif distinguish editorial headings from Inter controls. Champagne marks editorial details and lime identifies actions. Motion handles transitions and GSAP ScrollTrigger loads on the landing view for parallax and reveals. Reduced-motion preferences suppress spatial animations.
+- app/workspace.tsx coordinates browser history, draft, command palette, projects and theme. app/editor.tsx manages review, undo, thumbnail preprocessing and exports. Changes persist to localStorage on the current origin. No accounts or database.
+- app/data.ts contains the Zod contracts and local English examples. POST /api/generate takes a JSON object with brief and optional current kit, instruction and section. The route rejects invalid brief fields, unexpected top-level properties, cross-site browser requests and bodies over 64 KiB. GET returns configuration status and model IDs only.
+- app/api/generate/router.ts calls @google/genai with a JSON Schema and validates the response again. It allows one attempt per model with a 25-second HTTP timeout. Temporary network failures, retryable availability errors and model-scoped 429s permit one fallback. Shared or ambiguous quota errors stop routing and use a local cooldown based on RetryInfo or a 60-second default. The API returns HTTP 429 with Retry-After and either a clearly marked demo kit or a local rate-limit error. Credentials and raw provider errors are excluded from responses.
+- Results include mode, model, total durationMs and kit. Section changes and accepted director revisions record generation metadata. Rejected edits leave the existing copy intact. Local templates are labeled and never replace a live project during an outage.
+
+## Shortcuts and data
+
+Ctrl or Command + K opens commands. Ctrl or Command + Enter submits the brief. In the editor, Ctrl or Command + S downloads TXT and Ctrl or Command + Z undoes a change outside text fields. Use native undo while typing. Exports include generation provenance. Thumbnail images are resized locally and stay in the browser. Only the brief, current copy and requested edits go to the generation API. Avoid including sensitive information.
+
+## Deploy on Vercel
+
+Import the project as a Next.js application, choose Node 24, and configure the private variables separately for each desired environment. Deploy using the default build and output settings. Allow 60 seconds for the generation function. Check /api/generate for configured IDs, try a sample, then verify one live generation with an authorized key and check its model label. A configured key alone does not confirm model access.
+
+## Limits and next steps
+
+Browser storage is device-specific and finite. Export important work before clearing site data. Undo history is session-only. Offline examples use English templates and have limited refinement options. Live generation depends on provider model availability and quota. Rate limits and cooldowns are process-local, so a scaled public deployment should add shared counters and edge abuse protection. Future improvements include opt-in cross-device sync, more offline languages, and image-inclusive project archives.
+
+The public directory includes the licenses for Inter, Space Grotesk and Instrument Serif.

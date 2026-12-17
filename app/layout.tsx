@@ -1,0 +1,24 @@
+import "./style.css";
+export const metadata = {
+  title: "FRAME — Creative Intelligence Studio",
+  description:
+    "Build a YouTube release kit for your next film or music project.",
+  openGraph: {
+    title: "FRAME — Creative Intelligence Studio",
+    description: "From creative concept to release kit.",
+    type: "website",
+    images: ["/film.webp"],
+  },
+  metadataBase: new URL(
+    process.env.VERCEL_PROJECT_PRODUCTION_URL
+      ? "https://" + process.env.VERCEL_PROJECT_PRODUCTION_URL
+      : "http://localhost:3000",
+  ),
+};
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
+}
