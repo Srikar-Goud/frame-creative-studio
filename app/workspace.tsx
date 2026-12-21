@@ -1,4 +1,5 @@
 "use client";
+import type { Design } from "./art-model";
 import { useState, useEffect, useRef } from "react";
 import { MotionConfig, motion, AnimatePresence } from "motion/react";
 import {
@@ -44,6 +45,7 @@ export type Project = Result &
     original: Result["kit"];
     channel: string;
     image?: string;
+    design?: Design;
     updatedAt: number;
     logs: string[];
   };

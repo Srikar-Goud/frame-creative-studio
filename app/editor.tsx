@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { Thumbnail, Preview } from "./artwork";
+import { ArtStudio } from "./art-studio";
+import { Preview } from "./artwork";
 import {
   formatted,
   platforms,
@@ -435,6 +436,9 @@ export function Editor({
           </button>
         ))}
       </div>
+      {tab === "Artwork" && (
+        <ArtStudio p={p} edit={edit} travel={travel} toast={toast} />
+      )}
       <div
         className={
           "studio editor-grid " + (tab === "Preview" ? "preview-only" : "")
@@ -445,11 +449,6 @@ export function Editor({
       >
         {tab !== "Preview" && (
           <fieldset disabled={!!busy} className="min-w-0">
-            {tab === "Artwork" && (
-              <section className="panel composer mb-4">
-                <Thumbnail p={p} compose edit={edit} toast={toast} />
-              </section>
-            )}
             {fields
               .filter((f) => (editorTabs[tab] as readonly string[]).includes(f))
               .map((f, i) => (
