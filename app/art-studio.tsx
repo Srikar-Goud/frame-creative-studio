@@ -2,6 +2,7 @@
 import "./art.css";
 import { useState, useEffect, useRef, useMemo, type PointerEvent } from "react";
 import {
+  Pencil,
   ArrowDown,
   ArrowUp,
   Copy,
@@ -25,7 +26,7 @@ import {
   initialEffects,
   layer,
   model,
-  presets,
+  canCaption,
   projectPrompt,
   transform,
   clamp,
@@ -35,6 +36,7 @@ import {
 import { Surface, sourceFor } from "./artwork";
 import { saveAsset } from "./art-render";
 import { fileStem } from "./ux";
+import { ArtTools } from "./art-tools";
 import { Grow } from "./controls";
 
 function Range({
@@ -146,6 +148,7 @@ export function ArtStudio({
     }
     save({ layers: [...latest.current.layers, l] });
     select(l.id);
+    requestAnimationFrame(() => stage.current?.focus({ preventScroll: true }));
   }
   function duplicate(l: Layer) {
     add({
@@ -158,8 +161,12 @@ export function ArtStudio({
     });
   }
   function remove(l: Layer) {
+    if (l.locked) return;
     save({ layers: design.layers.filter((item) => item.id !== l.id) });
-    select("");
+    if (l.id === selected) {
+      select("");
+      stage.current?.focus({ preventScroll: true });
+    }
   }
   function reorder(index: number, by: number) {
     const layers = [...design.layers];
@@ -173,29 +180,29 @@ export function ArtStudio({
       text.current?.select();
     });
   }
-  function addText(template?: string) {
+  function addText() {
     const item = layer("text", crypto.randomUUID());
     add({
       ...item,
-      ...presets[template || ""],
-      name: template || "Title",
+      name: "Title",
       text: p.kit.titles[p.selected],
     });
-    focusText();
+    if (latest.current.layers.some((l) => l.id === item.id)) focusText();
   }
-  async function replace(file: Blob, overlay = false) {
-    const asset = await saveAsset(file);
-    if (!alive.current) return;
+  function place(id: string, aspect: number, overlay: boolean, name: string) {
     if (overlay) {
-      const ratio = (asset.ratio * height) / width;
+      const ratio = (aspect * height) / width;
       add({
         ...layer("image", crypto.randomUUID()),
-        name: "Image",
-        asset: asset.id,
+        name,
+        asset: id,
         w: clamp(0.5 * ratio, 0.04, 0.65),
         h: clamp(0.65 / ratio, 0.04, 0.5),
       });
-    } else save({ asset: asset.id });
+    } else {
+      save({ asset: id });
+      select("");
+    }
   }
   async function generate() {
     if (
@@ -222,7 +229,8 @@ export function ArtStudio({
         }),
       });
       if (!response.ok) throw Error((await response.json()).message);
-      await replace(await response.blob());
+      const asset = await saveAsset(await response.blob());
+      if (alive.current) save({ asset: asset.id });
       if (alive.current) toast("Background generated with " + model);
     } catch (e) {
       fail(e instanceof Error ? e.message : "Generation failed.");
@@ -294,6 +302,7 @@ export function ArtStudio({
     [design, drag],
   );
   const l = active;
+  const index = l ? design.layers.indexOf(l) : -1;
   function style(values: Partial<Layer>) {
     if (l && !l.locked) patch(l, values, l.id + Object.keys(values)[0]);
   }
@@ -310,10 +319,19 @@ export function ArtStudio({
       className="art-studio"
       onKeyDown={(e) => {
         if (
+          e.key === "Escape" &&
+          !(e.target as HTMLElement).closest("dialog:modal")
+        ) {
+          cancel();
+          select("");
+          stage.current?.focus({ preventScroll: true });
+          return;
+        }
+        if (
           !l ||
           l.locked ||
           (e.target as HTMLElement).closest(
-            "input,textarea,select,[contenteditable]",
+            "input,textarea,select,[contenteditable],dialog:modal",
           )
         )
           return;
@@ -417,109 +435,115 @@ export function ArtStudio({
           Export image
         </button>
       </div>
-      <div className="art-tools">
-        <details open>
-          <summary>AI background</summary>
-          <label>
-            Visual style
-            <select
-              value={design.style}
-              onChange={(e) =>
-                save({ style: e.target.value as Design["style"] })
-              }
-            >
-              {styles.map((s) => (
-                <option key={s}>{s}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Image prompt
-            <Grow
-              maxLength={3500}
-              value={prompt}
-              onChange={(e) => save({ prompt: e.target.value }, "image-prompt")}
-            />
-          </label>
-          <button className="link" onClick={() => save({ prompt: undefined })}>
-            Use project brief
-          </button>
-          <p className="status">
-            {provider === null
-              ? "Checking availability…"
-              : provider
-                ? model + " · Paid · $0.067 per 1K image plus tokens"
-                : "AI unavailable for this account. Upload a background below."}
-          </p>
-          {provider && (
-            <button
-              className="btn primary"
-              disabled={loading || prompt.trim().length < 3}
-              onClick={generate}
-            >
-              {loading
-                ? "Generating…"
-                : error
-                  ? "Retry generation"
-                  : design.asset
-                    ? "Regenerate"
-                    : "Generate image"}
-            </button>
-          )}
-          {loading && <progress aria-label="Generating background" />}
-          {error && <p role="alert">{error}</p>}
-        </details>
-        <details open>
-          <summary>Uploads & elements</summary>
-          {["Replace background", "Add image layer"].map((name, i) => (
-            <label className="btn" key={name}>
-              {name}
-              <input
-                type="file"
-                className="sr-only"
-                accept="image/png,image/jpeg,image/webp"
-                disabled={loading}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  e.target.value = "";
-                  if (file)
-                    void replace(file, !!i).catch((err) =>
-                      toast(err.message || "Image storage failed"),
-                    );
-                }}
-              />
-            </label>
-          ))}
-          <button className="btn" onClick={() => addText()}>
-            Add text
-          </button>
-          {(["rectangle", "ellipse"] as const).map((kind) => (
-            <button
-              className="btn"
-              key={kind}
-              onClick={() =>
-                add({ ...layer(kind, crypto.randomUUID()), fill: "#d3f88b" })
-              }
-            >
-              {kind}
-            </button>
-          ))}
-        </details>
-        <details open>
-          <summary>Type templates</summary>
-          {Object.keys(presets).map((name) => (
-            <button
-              key={name}
-              className="template-type"
-              style={{ fontFamily: presets[name].font }}
-              onClick={() => addText(name)}
-            >
-              {name}
-            </button>
-          ))}
-        </details>
-      </div>
+      <ArtTools
+        p={p}
+        design={design}
+        active={active}
+        add={add}
+        apply={(item) => patch(item, item)}
+        create={addText}
+        place={place}
+      >
+        <label>
+          Visual style
+          <select
+            value={design.style}
+            onChange={(e) => save({ style: e.target.value as Design["style"] })}
+          >
+            {styles.map((s) => (
+              <option key={s}>{s}</option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Image prompt
+          <Grow
+            maxLength={3500}
+            value={prompt}
+            onChange={(e) => save({ prompt: e.target.value }, "image-prompt")}
+          />
+        </label>
+        <button className="link" onClick={() => save({ prompt: undefined })}>
+          Use project brief
+        </button>
+        <p className="status">
+          {provider === null
+            ? "Checking availability…"
+            : provider
+              ? model + " · Paid · About $0.067 per 1K image plus tokens"
+              : "AI unavailable for this account. Generation requires paid access."}
+        </p>
+        <button
+          className="btn primary"
+          disabled={!provider || loading || prompt.trim().length < 3}
+          onClick={generate}
+        >
+          {loading
+            ? "Generating…"
+            : error
+              ? "Retry generation"
+              : "Generate new artwork"}
+        </button>
+        {loading && <progress aria-label="Generating background" />}
+        {error && <p role="alert">{error}</p>}
+      </ArtTools>
       <div className="art-center">
+        <div className="context-slot">
+          {l ? (
+            <div
+              className="art-context"
+              role="group"
+              aria-label="Selection tools"
+              key={l.id}
+            >
+              {(l.kind === "text" || canCaption(l)) && (
+                <button
+                  title={
+                    l.kind === "text" || l.caption
+                      ? "Edit text"
+                      : "Add text inside"
+                  }
+                  disabled={l.locked}
+                  onClick={focusText}
+                >
+                  <Pencil />
+                </button>
+              )}
+              <button title="Duplicate layer" onClick={() => duplicate(l)}>
+                <Copy />
+              </button>
+              <button
+                title={l.locked ? "Unlock layer" : "Lock layer"}
+                onClick={() => patch(l, { locked: !l.locked })}
+              >
+                {l.locked ? <Lock /> : <LockOpen />}
+              </button>
+              <button
+                title="Bring forward"
+                disabled={l.locked || index === design.layers.length - 1}
+                onClick={() => reorder(index, 1)}
+              >
+                <ArrowUp />
+              </button>
+              <button
+                title="Send backward"
+                disabled={l.locked || !index}
+                onClick={() => reorder(index, -1)}
+              >
+                <ArrowDown />
+              </button>
+              <button
+                title="Delete layer"
+                disabled={l.locked}
+                onClick={() => remove(l)}
+              >
+                <Trash2 />
+              </button>
+            </div>
+          ) : (
+            <span>Select a layer to edit</span>
+          )}
+        </div>
         <div className="art-scroll">
           <div className="art-zoom" style={{ width: zoom * 100 + "%" }}>
             <div
@@ -580,12 +604,13 @@ export function ArtStudio({
                     onPointerUp={finish}
                     onPointerCancel={cancel}
                     onDoubleClick={() => {
-                      if (item.kind === "text") focusText();
+                      if (item.kind === "text" || canCaption(item)) focusText();
                     }}
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         select(item.id);
-                        if (item.kind === "text") focusText();
+                        if (item.kind === "text" || canCaption(item))
+                          focusText();
                       }
                     }}
                   >
@@ -624,14 +649,14 @@ export function ArtStudio({
                 <button onClick={() => select(item.id)}>{item.name}</button>
                 <button
                   title="Move up"
-                  disabled={i === 0}
+                  disabled={item.locked || i === 0}
                   onClick={() => reorder(index, 1)}
                 >
                   <ArrowUp />
                 </button>
                 <button
                   title="Move down"
-                  disabled={!index}
+                  disabled={item.locked || !index}
                   onClick={() => reorder(index, -1)}
                 >
                   <ArrowDown />
@@ -647,6 +672,13 @@ export function ArtStudio({
                   onClick={() => patch(item, { locked: !item.locked })}
                 >
                   {item.locked ? <Lock /> : <LockOpen />}
+                </button>
+                <button
+                  title={"Delete " + item.name}
+                  disabled={item.locked}
+                  onClick={() => remove(item)}
+                >
+                  <Trash2 />
                 </button>
               </div>
             );
@@ -681,16 +713,40 @@ export function ArtStudio({
                     }}
                   />
                 </label>
-                {l.kind === "text" && (
+                {canCaption(l) && (
+                  <>
+                    <button className="btn" onClick={focusText}>
+                      {l.caption ? "Edit text inside" : "Add text inside"}
+                    </button>
+                    <Color
+                      name="Text color"
+                      value={l.ink ?? "#09090b"}
+                      set={(ink) => style({ ink })}
+                    />
+                    <Range
+                      name="Padding"
+                      max={120}
+                      value={l.padding ?? 12}
+                      set={(padding) => style({ padding })}
+                    />
+                  </>
+                )}
+                {(l.kind === "text" || canCaption(l)) && (
                   <>
                     <label>
-                      Text
+                      {l.kind === "text" ? "Text" : "Text inside shape"}
                       <textarea
                         ref={text}
                         rows={3}
                         maxLength={300}
-                        value={l.text}
-                        onChange={(e) => style({ text: e.target.value })}
+                        value={l.kind === "text" ? l.text : (l.caption ?? "")}
+                        onChange={(e) =>
+                          style(
+                            l.kind === "text"
+                              ? { text: e.target.value }
+                              : { caption: e.target.value },
+                          )
+                        }
                       />
                     </label>
                     <label>
@@ -809,19 +865,24 @@ export function ArtStudio({
                       value={l.offset}
                       set={(offset) => style({ offset })}
                     />
-                    <button
-                      aria-pressed={l.box}
-                      onClick={() => style({ box: !l.box })}
-                    >
-                      Text background
-                    </button>
-                    {l.box && (
-                      <Color
-                        name="Background colour"
-                        value={l.boxColor}
-                        set={(boxColor) => style({ boxColor })}
-                      />
-                    )}
+                    {l.kind === "text" && (
+                      <>
+                        {" "}
+                        <button
+                          aria-pressed={l.box}
+                          onClick={() => style({ box: !l.box })}
+                        >
+                          Text background
+                        </button>
+                        {l.box && (
+                          <Color
+                            name="Background colour"
+                            value={l.boxColor}
+                            set={(boxColor) => style({ boxColor })}
+                          />
+                        )}
+                      </>
+                    )}{" "}
                   </>
                 )}
                 {l.kind !== "image" && (

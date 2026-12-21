@@ -31,13 +31,29 @@ export const fonts = {
   Bebas: "Bebas Neue",
   Caveat: "Caveat",
 };
+const assetId = z.union([
+  z.uuid(),
+  z.string().regex(/^stock-[a-z0-9-]{1,40}$/),
+]);
 const colour = z.string().regex(/^#[\da-f]{6}$/i);
 const numeric = (min: number, max: number) => z.number().min(min).max(max);
 export const layerSchema = z.object({
   id: z.string().max(40),
   name: z.string().max(80),
-  kind: z.enum(["text", "image", "rectangle", "ellipse"]),
-  asset: z.uuid().optional(),
+  kind: z.enum([
+    "text",
+    "image",
+    "rectangle",
+    "ellipse",
+    "rounded",
+    "badge",
+    "line",
+    "arrow",
+  ]),
+  caption: z.string().max(300).optional(),
+  ink: colour.optional(),
+  padding: numeric(0, 120).optional(),
+  asset: assetId.optional(),
   hidden: z.boolean(),
   locked: z.boolean(),
   x: numeric(0, 1),
@@ -69,7 +85,7 @@ export const layerSchema = z.object({
 export const designSchema = z.object({
   format: z.enum(Object.keys(formats) as (keyof typeof formats)[]),
   layers: z.array(layerSchema).max(32),
-  asset: z.uuid().optional(),
+  asset: assetId.optional(),
   prompt: z.string().max(3500).optional(),
   style: z.enum(styles),
   brightness: numeric(0, 200),
@@ -163,7 +179,7 @@ export function projectPrompt(p: Project) {
     .slice(0, 3500);
 }
 export const presets: Record<string, Partial<Layer>> = {
-  "Movie trailer": {
+  "Cinematic Title": {
     font: "Bebas",
     spacing: 10,
     fill: "#e4d3ac",
@@ -171,28 +187,154 @@ export const presets: Record<string, Partial<Layer>> = {
     blur: 20,
     offset: 6,
   },
-  "Music video": {
-    font: "Caveat",
-    fill: "#d3f88b",
-    size: 118,
-    weight: 600,
-    angle: -7,
+  "Movie Credits": { font: "Bebas", spacing: 4, weight: 400, size: 46 },
+  "Bold YouTube": {
+    font: "Inter",
+    size: 100,
+    casing: "Uppercase",
+    outline: 10,
+    weight: 900,
+    fill: "#ffe742",
   },
-  "Album cover": {
+  "Vintage Film": {
+    font: "Instrument",
+    weight: 400,
+    fill: "#ffc99a",
+    size: 118,
+    spacing: 2,
+  },
+  "Luxury Serif": {
     font: "Instrument",
     size: 120,
     italic: true,
     weight: 400,
     gradient: true,
   },
-  YouTube: {
-    font: "Inter",
-    size: 100,
-    casing: "Uppercase",
-    outline: 10,
-    weight: 900,
+  "Neon Music": {
+    font: "Space",
+    fill: "#9ffff4",
+    shadow: "#00cafa",
+    blur: 22,
+    weight: 700,
+    italic: true,
+  },
+  "Minimal Editorial": { font: "Inter", weight: 400, spacing: 1, size: 66 },
+  Handwritten: { font: "Caveat", fill: "#d3f88b", size: 118, weight: 600 },
+  Horror: {
+    font: "Bebas",
+    fill: "#ff4846",
+    spacing: 6,
+    shadow: "#cf1000",
+    blur: 11,
+    offset: 4,
+    size: 126,
+  },
+  "Retro Album": {
+    font: "Space",
+    weight: 700,
+    italic: true,
+    spacing: -3,
+    fill: "#ffb263",
+    shadow: "#cf4266",
+    offset: 5,
+    size: 114,
   },
 };
+// Reset only typography, never geometry, identity or content.
+export function applyPreset(item: Layer, name: string): Layer {
+  if (item.kind !== "text" || item.locked || !Object.hasOwn(presets, name))
+    return item;
+  const {
+    font,
+    size,
+    weight,
+    italic,
+    spacing,
+    leading,
+    casing,
+    fill,
+    end,
+    gradient,
+    stroke,
+    outline,
+    shadow,
+    blur,
+    offset,
+    box,
+    boxColor,
+  } = layer("text", "");
+  return {
+    ...item,
+    font,
+    size,
+    weight,
+    italic,
+    spacing,
+    leading,
+    casing,
+    fill,
+    end,
+    gradient,
+    stroke,
+    outline,
+    shadow,
+    blur,
+    offset,
+    box,
+    boxColor,
+    ...presets[name],
+  };
+}
+export const canCaption = (l: Layer) =>
+  ["rectangle", "ellipse", "badge", "rounded"].includes(l.kind);
+export const elements = {
+  Rectangle: "rectangle",
+  "Rounded rectangle": "rounded",
+  Circle: "ellipse",
+  Ellipse: "ellipse",
+  Line: "line",
+  Arrow: "arrow",
+  Gradient: "rectangle",
+  Badge: "badge",
+  Label: "rounded",
+} as const;
+export function element(
+  name: keyof typeof elements,
+  id: string,
+  format: Design["format"],
+): Layer {
+  const shape = layer(elements[name], id),
+    [w, h] = formats[format];
+  const base = {
+    ...shape,
+    name,
+    fill: "#d3f88b",
+    size: 42,
+    ink: "#09090b",
+    padding: 12,
+  };
+  switch (name) {
+    case "Circle":
+      return { ...base, w: (0.26 * h) / w };
+    case "Arrow":
+    case "Line":
+      return { ...base, w: 0.46, h: 0.07 };
+    case "Gradient":
+      return {
+        ...base,
+        fill: "#131028",
+        gradient: true,
+        w: 1,
+        h: 1,
+        opacity: 0.56,
+      };
+    case "Label":
+    case "Badge":
+      return { ...base, h: 0.13, caption: name };
+    default:
+      return base;
+  }
+}
 export const clamp = (v: number, min = 0, max = 1) =>
   Math.min(max, Math.max(min, v));
 export function snap(value: number, extent: number, threshold: number) {
