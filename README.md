@@ -65,3 +65,17 @@ Import the project as a Next.js application, choose Node 24, and configure the p
 Browser storage is device-specific and finite. Export important work before clearing site data. Undo and redo are session-only. History restore creates an undoable edit. Legacy projects have no edit date until changed. Offline examples use English templates and have limited refinement options. Live generation depends on provider model availability and quota. Rate limits and cooldowns are process-local, so a scaled public deployment should add shared counters and edge abuse protection. Future improvements include opt-in cross-device sync, more offline languages, and image-inclusive project archives.
 
 The public directory includes the licenses for Inter, Space Grotesk and Instrument Serif.
+
+## Artwork studio
+
+Open a release kit and choose **Artwork**. Start with a type template, upload a JPEG, PNG or WebP, or add an image layer or shape. Select a layer to edit it, drag to move, and use the upper and corner handles for rotation and size. Double-click text to edit it. The position and size controls also work with a keyboard. Arrow keys move a focused layer by one pixel, Shift moves ten, Ctrl/Command+D duplicates, and Delete removes. Alt suspends snapping during a drag. Use Ctrl/Command+Z and Ctrl/Command+Shift+Z for undo and redo.
+
+Choose YouTube (1280×720), square (1080×1080), portrait (1080×1350) or vertical (1080×1920) and export PNG or JPEG. Guides and selection handles are editor-only. The canvas uses local Space Grotesk, Inter, Instrument Serif, Bebas Neue and Caveat fonts. See the SIL Open Font Licenses in public/.
+
+Layer settings and asset identifiers save with the project. Image pixels stay in IndexedDB on this browser and origin. Use the original device to export or replace missing assets on another device. Clearing site data removes local images. Uploads are limited to 10 MB and 32 megapixels and are stored at up to 2560 pixels on the long edge.
+
+### Optional paid background generation
+
+Manual editing works with the default settings. The Next.js route at /api/artwork requires a verified Supabase session, a server GEMINI_API_KEY with model access, FRAME_ENABLE_PAID_IMAGES set to true, and the signed-in user's UUID in the comma-separated server setting FRAME_IMAGE_USER_IDS. Only set these after approving billing. Restart Next.js after changes.
+
+Google lists [Gemini 3.1 Flash Image](https://ai.google.dev/gemini-api/docs/image-generation) at [approximately $0.067 per standard 1K image plus token charges](https://ai.google.dev/gemini-api/docs/pricing). Verify current prices and access for your Google project. Each confirmed click sends the editable prompt, style and aspect ratio to Google for one image. The route makes one attempt, with a separate limit of three requests per approved user per minute per server instance. Retries require confirmation and may incur additional charges. The availability check verifies local configuration and account permission. Provider access is confirmed by a successful generation.

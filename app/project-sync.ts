@@ -1,3 +1,4 @@
+import { designSchema } from "./art-model";
 import { z } from "zod";
 import { briefSchema, requestSchema } from "./data";
 import { clientFields } from "./publishing";
@@ -12,6 +13,7 @@ const rowSchema = z.object({
   kit: editableKit,
   updated_at: z.iso.datetime({ offset: true }),
   metadata: z.object({
+    design: designSchema.optional(),
     mode: z.enum(["demo", "sample", "live"]),
     model: z.string().nullable(),
     durationMs: z.number(),
