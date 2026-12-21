@@ -1,7 +1,7 @@
-import { formats, type Design, type Layer } from "./art-model";
+import { canCaption, formats, type Design, type Layer } from "./art-model";
 import { readImage, writeImages } from "./images";
 
-export async function saveAsset(file: Blob) {
+export async function saveAsset(file: Blob, preview = false) {
   if (
     file.size > 10 * 1024 * 1024 ||
     !["image/png", "image/jpeg", "image/webp"].includes(file.type)
@@ -23,10 +23,26 @@ export async function saveAsset(file: Blob) {
     await writeImages(
       new Map([["art:" + id, canvas.toDataURL("image/webp", 0.95)]]),
     );
-    return { id, ratio: canvas.width / canvas.height };
+    const ratio = canvas.width / canvas.height;
+    let thumb = "";
+    if (preview) {
+      const size = Math.min(1, 320 / Math.max(canvas.width, canvas.height));
+      canvas.width = Math.max(1, Math.round(canvas.width * size));
+      canvas.height = Math.max(1, Math.round(canvas.height * size));
+      canvas
+        .getContext("2d")!
+        .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      thumb = canvas.toDataURL("image/webp", 0.78);
+    }
+    return { id, ratio, thumb };
   } finally {
     bitmap.close();
   }
+}
+export function assetSource(id: string) {
+  return /^stock-[a-z0-9-]+$/.test(id)
+    ? "/library/" + id + ".webp"
+    : "art:" + id;
 }
 const cache = new Map<string, Promise<HTMLImageElement>>();
 function load(key: string) {
@@ -111,13 +127,15 @@ export async function render(design: Design, source: string) {
   canvas.height = height;
   const c = canvas.getContext("2d")!;
   const visible = design.layers.filter((l) => !l.hidden);
-  const background = await load(design.asset ? "art:" + design.asset : source);
+  const background = await load(
+    design.asset ? assetSource(design.asset) : source,
+  );
   await Promise.all(
     visible.map((l) =>
-      l.kind === "text"
+      l.kind === "text" || (canCaption(l) && l.caption)
         ? document.fonts.load(font(l, l.size))
         : l.asset
-          ? load("art:" + l.asset)
+          ? load(assetSource(l.asset))
           : undefined,
     ),
   );
@@ -187,12 +205,58 @@ export async function render(design: Design, source: string) {
     gradient.addColorStop(1, l.end);
     c.fillStyle = l.gradient ? gradient : l.fill;
     if (l.kind === "image" && l.asset)
-      c.drawImage(await load("art:" + l.asset), -w / 2, -h / 2, w, h);
+      c.drawImage(await load(assetSource(l.asset)), -w / 2, -h / 2, w, h);
     if (l.kind === "rectangle") c.fillRect(-w / 2, -h / 2, w, h);
+    if (l.kind === "line") c.fillRect(-w / 2, -h / 12, w, h / 6);
+    if (l.kind === "arrow") {
+      c.beginPath();
+      for (const [x, y] of [
+        [-0.5, -0.09],
+        [0.22, -0.09],
+        [0.22, -0.5],
+        [0.5, 0],
+        [0.22, 0.5],
+        [0.22, 0.09],
+        [-0.5, 0.09],
+      ])
+        c.lineTo(x * w, y * h);
+      c.closePath();
+      c.fill();
+    }
+    if (l.kind === "rounded" || l.kind === "badge") {
+      c.beginPath();
+      c.roundRect(
+        -w / 2,
+        -h / 2,
+        w,
+        h,
+        Math.min(w, h) * (l.kind === "badge" ? 0.5 : 0.14),
+      );
+      c.fill();
+    }
     if (l.kind === "ellipse") {
       c.beginPath();
       c.ellipse(0, 0, w / 2, h / 2, 0, 0, 2 * Math.PI);
       c.fill();
+    }
+    if (canCaption(l) && l.caption) {
+      // Inscribe a text box inside curved edges, in the shape's local axes.
+      const factor =
+        l.kind === "ellipse"
+          ? Math.SQRT1_2
+          : l.kind === "badge"
+            ? 0.78
+            : l.kind === "rounded"
+              ? 0.92
+              : 1;
+      const pad = Math.min(l.padding ?? 12, Math.min(w, h) * factor * 0.3);
+      const tw = w * factor - 2 * pad,
+        th = h * factor - 2 * pad;
+      c.beginPath();
+      c.rect(-tw / 2, -th / 2, tw, th);
+      c.clip();
+      c.fillStyle = l.ink ?? "#09090b";
+      paintText(c, { ...l, text: l.caption }, tw, th);
     }
     if (l.kind === "text") paintText(c, l, w, h);
     c.restore();
