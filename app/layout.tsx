@@ -26,8 +26,48 @@ export default function Layout({ children }: { children: React.ReactNode }) {
             __html: `(()=>{let light=matchMedia('(prefers-color-scheme:light)').matches;try{if(localStorage.theme)light=localStorage.theme==='light'}catch{}document.documentElement.classList.toggle('light',light)})()`,
           }}
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(() => {
+  if (location.pathname !== '/' || (location.hash && location.hash !== '#Overview')) return;
+  if (performance.getEntriesByType('navigation')[0]?.type !== 'reload') return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+  const root = document.documentElement;
+  root.setAttribute('data-hero-intro', '');
+  function dismiss() {
+    root.removeAttribute('data-hero-intro');
+    window.removeEventListener('keydown', dismiss);
+    window.removeEventListener('hashchange', dismiss);
+    window.removeEventListener('pointerdown', dismiss);
+  }
+  window.addEventListener('keydown', dismiss);
+  window.addEventListener('hashchange', dismiss);
+  window.addEventListener('pointerdown', dismiss);
+  setTimeout(dismiss, 2000);
+})()`,
+          }}
+        />
       </head>
-      <body>{children}</body>
+      <body>
+        <div className="hero-intro" aria-hidden="true">
+          <div className="intro-lockup">
+            <svg
+              viewBox="0 0 36 36"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="3"
+              width="54"
+              height="54"
+            >
+              <path d="M2 13V3h11m10 0h11v10m0 10v10H23M2 23v10h11" />
+              <path d="M12 26V11h13M12 18h10" />
+            </svg>
+            <span>FRAME</span>
+          </div>
+        </div>
+        {children}
+      </body>
     </html>
   );
 }
