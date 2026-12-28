@@ -22,7 +22,7 @@ import {
   ChevronRight,
   UserRound,
 } from "lucide-react";
-import { briefIssues, genres } from "./ux";
+import { briefIssues, genres, greetingName } from "./ux";
 import { newestFirst, migrateDate } from "./ux";
 import { clientFields, templates } from "./publishing";
 import { readImage, writeImages } from "./images";
@@ -179,10 +179,10 @@ export default function Page() {
     const hash = "#" + page + (projectId ? "/" + projectId : "");
     if (location.hash !== hash) history.pushState(null, "", hash);
   }
-  function start(i = 0) {
+  function start(i = 0, draft?: { name: string; concept: string }) {
     generation.current?.abort();
     validate(false);
-    replaceBrief(blank(!!i));
+    replaceBrief({ ...blank(!!i), ...draft });
     go("Studio");
   }
   useEffect(() => {
@@ -613,6 +613,7 @@ export default function Page() {
         >
           {home ? (
             <Home
+              firstName={greetingName(account.user?.user_metadata)}
               go={go}
               start={start}
               open={(index) => {

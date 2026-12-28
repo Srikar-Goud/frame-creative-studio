@@ -146,3 +146,11 @@ export function wordDiff(before: string, after: string): Change[] {
   compare(a, b);
   return result;
 }
+
+export function greetingName(profile?: Record<string, unknown>) {
+  for (const value of [profile?.given_name, profile?.full_name, profile?.name]) {
+    if (typeof value !== "string" || value.includes("@")) continue;
+    const first = value.trim().split(/\s+/)[0];
+    if (first && first.length <= 24) return first;
+  }
+}
