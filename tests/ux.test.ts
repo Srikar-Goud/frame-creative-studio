@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { workspaceRoute, editorTabs, historyCheckpoint } from "../app/ux";
+import { workspaceRoute, editorTabs, historyCheckpoint, greetingName } from "../app/ux";
 import { labels } from "../app/data";
 
 test("editor URLs preserve each project identity and old links", () => {
@@ -101,4 +101,12 @@ test("legacy dates stay unknown and newest projects sort first", () => {
     [23, 12, 0],
   );
   assert.equal(list[0].updatedAt, 0);
+});
+
+test("hero uses a first name when available and never falls back to email", () => {
+  assert.equal(greetingName(), undefined);
+  assert.equal(greetingName({ given_name: "Ari", full_name: "Ariel Bell" }), "Ari");
+  assert.equal(greetingName({ full_name: "  Srikar Goud " }), "Srikar");
+  assert.equal(greetingName({ full_name: 1, name: "林" }), "林");
+  assert.equal(greetingName({ name: "guest@example.org" }), undefined);
 });

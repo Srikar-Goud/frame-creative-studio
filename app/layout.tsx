@@ -51,6 +51,20 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       </head>
       <body>
         <div className="hero-intro" aria-hidden="true">
+          <div className="intro-eye">
+            <svg
+              viewBox="-100 -100 200 200"
+              fill="#09090b"
+              stroke="#d3f88b"
+              strokeWidth=".45"
+            >
+              {Array.from({ length: 10 }, (_, n) => (
+                <g key={n} transform={`rotate(${36 * n})`}>
+                  <path d="M0 0 Q-22 -58 0 -100 A100 100 0 0 1 58.78 -80.9 Q16.3 -59.8 0 0" />
+                </g>
+              ))}
+            </svg>
+          </div>
           <div className="intro-lockup">
             <svg
               viewBox="0 0 36 36"

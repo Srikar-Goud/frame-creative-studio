@@ -1,11 +1,13 @@
 "use client";
 import { useState, useEffect, useRef } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { motion } from "motion/react";
 import {
   ArrowUpRight,
   ArrowDown,
   ArrowRight,
   Play,
+  Pause,
+  Check,
   Clapperboard,
   AudioLines,
 } from "lucide-react";
@@ -54,7 +56,12 @@ function HeroMotion({ music }: { music: boolean }) {
           }}
         >
           <path d="M13 18l4-2q2-3 6 0l5 1 6-1-3 4-7-1q-5 2-7-1Z" />
-          <g style={{ animationDuration: beat + "ms", animationDelay: -n * 173 + "ms" }}>
+          <g
+            style={{
+              animationDuration: beat + "ms",
+              animationDelay: -n * 173 + "ms",
+            }}
+          >
             <path d="M21 18Q15 4 0 6Q12 8 17 17L22 19Z" />
             <path d="M21 18Q30 1 48 4Q34 6 27 18L23 19Z" />
           </g>
@@ -64,24 +71,124 @@ function HeroMotion({ music }: { music: boolean }) {
   );
 }
 
+const posters = [
+  "event-horizon",
+  "overdrive",
+  "neon-alley",
+  "last-light",
+  "headliner",
+  "lunar-phase",
+  "open-road",
+  "pulse",
+  "matinee",
+];
+const steps = [
+  ["Brief", "A traveler crosses a dying planet to see the last sunset."],
+  ["Titles", "The Last Light — a silent sci-fi short"],
+  [
+    "Artwork",
+    "A lone silhouette against a pale sun. Leave room for the title.",
+  ],
+  [
+    "Preview",
+    "Check the title and artwork together in search, feed and watch views.",
+  ],
+  ["Export", "Download the release kit as text, Markdown or JSON."],
+];
+
+function Pipeline({ reduce }: { reduce: boolean }) {
+  const [step, select] = useState(0);
+  const [paused, pause] = useState(false);
+  const playing = !paused && !reduce;
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(
+      () => select((n) => (n + 1) % steps.length),
+      3200,
+    );
+    return () => clearInterval(timer);
+  }, [playing]);
+  return (
+    <div className="pipeline">
+      <div className="pipe-bar">
+        <span>FRAME / Sample workflow</span>
+        {!reduce && (
+          <button onClick={() => pause(!paused)}>
+            {paused ? <Play /> : <Pause />}
+            {paused ? "Play" : "Pause"}
+          </button>
+        )}
+      </div>
+      <div className="pipe-grid">
+        <div className="pipe-track">
+          {steps.map(([name], n) => (
+            <button
+              key={name}
+              aria-pressed={n === step}
+              data-complete={n < step}
+              onClick={() => {
+                select(n);
+                pause(true);
+              }}
+            >
+              {name}
+              {n < step && <Check />}
+            </button>
+          ))}
+        </div>
+        <div className="pipe-detail" key={step}>
+          <small>The Last Light</small>
+          <h3>{steps[step][0]}</h3>
+          <p>{steps[step][1]}</p>
+          <div className="pipe-meter" aria-hidden="true">
+            {Array.from({ length: 32 }, (_, n) => (
+              <i
+                key={n}
+                style={{
+                  height: 15 + ((n * 37 + step * 23) % 85) + "%",
+                  animationDelay: n * 22 + "ms",
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="pipe-bar">
+        Step {step + 1} / {steps.length}
+      </div>
+    </div>
+  );
+}
+
 export function Home({
+  firstName,
   go,
   start,
   open,
 }: {
+  firstName?: string;
   go: (page: string) => void;
-  start: (index?: number) => void;
+  start: (index?: number, draft?: { name: string; concept: string }) => void;
   open: (index: number) => void;
 }) {
   const [i, set] = useState(0),
-    reduce = useReducedMotion(),
+    [reduce, setReduce] = useState(false),
     root = useRef<HTMLDivElement>(null);
+  // Start with the server markup, then follow changes to the system preference.
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduce(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
   const mock = sample(examples[i]);
   const [demo, pick] = useState(0);
   const b = examples[demo],
     kit = sample(b);
   useEffect(() => {
-    if (reduce || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (reduce || window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+      return;
     let active = true,
       cleanup = () => {};
     Promise.all([import("gsap"), import("gsap/ScrollTrigger")]).then(
@@ -99,49 +206,62 @@ export function Home({
               scrub: true,
             },
           });
-          gsap.from(".story-statement > *", {
-            opacity: 0.32,
-            stagger: 0.08,
-            duration: 0.35,
+          gsap.from(".story-thread", {
+            scaleY: 0,
+            transformOrigin: "top",
             ease: "none",
             scrollTrigger: {
-              trigger: ".story-statement",
-              start: "top 85%",
+              trigger: "#inside",
+              start: "top 65%",
               end: "bottom 55%",
-              scrub: 0.45,
+              scrub: 0.35,
             },
           });
-          gsap.from(".story-screen", {
-            clipPath: "inset(14% 30% round 24px)",
-            ease: "power2.out",
-            scrollTrigger: {
-              trigger: ".story-screen",
-              start: "top 92%",
-              end: "center 48%",
-              scrub: 0.6,
-            },
-          });
-          gsap.utils.toArray<HTMLElement>(".story-title").forEach((title) =>
-            gsap.from(title, {
-              y: 38,
-              clipPath: "inset(0 0 100% 0)",
-              duration: 1,
-              ease: "power3.out",
-              scrollTrigger: { trigger: title, start: "top 94%", once: true },
-            }),
-          );
-          gsap.utils.toArray<HTMLElement>(".story-process li").forEach((card) =>
-            gsap.from(card.querySelectorAll("img"), {
-              scale: 1.12,
-              ease: "none",
+          gsap.utils
+            .toArray<HTMLElement>(".story-title, .story-process li")
+            .forEach((title) =>
+              gsap.from(title, {
+                y: 32,
+                opacity: 0,
+                duration: 0.85,
+                ease: "power3.out",
+                scrollTrigger: { trigger: title, start: "top 96%", once: true },
+              }),
+            );
+          gsap.matchMedia().add("(min-height: 721px)", () => {
+            const reel = gsap.timeline({
               scrollTrigger: {
-                trigger: card,
-                start: "top bottom",
-                end: "top 20%",
-                scrub: 0.45,
+                trigger: ".story-reel",
+                start: "top top",
+                end: "bottom bottom",
+                scrub: 0.55,
               },
-            }),
-          );
+            });
+            reel.from(
+              ".reel-frame",
+              { clipPath: "inset(18% 12% round 18px)", duration: 5 },
+              0,
+            );
+            gsap.utils.toArray<HTMLElement>(".reel-card").forEach((card, n) => {
+              reel
+                .to(
+                  card,
+                  {
+                    scale: 1.5,
+                    rotateY: 0,
+                    zIndex: 20,
+                    duration: 1,
+                    ease: "power2.out",
+                  },
+                  n,
+                )
+                .to(
+                  card,
+                  { opacity: 0, scale: 1.9, yPercent: -12, duration: 1 },
+                  n + 1,
+                );
+            });
+          });
           gsap.from(".story-footer .frame-story", {
             y: 64,
             ease: "none",
@@ -195,7 +315,11 @@ export function Home({
         <div className="heroText">
           <div className="eyebrow">
             <span className="rule" />
-            Creative Intelligence Studio
+            {firstName ? (
+              <bdi>Welcome, {firstName}</bdi>
+            ) : (
+              "Creative Intelligence Studio"
+            )}
           </div>
           <h1>
             {["The Idea", "Machine."].map((word, j) => (
@@ -285,90 +409,126 @@ export function Home({
           </button>
         </div>
       </section>
-      <section className="frame-story" id="inside" aria-labelledby="story-heading">
-        <div className="story-index">03 <span /> The studio</div>
-        <h2 id="story-heading" className="story-statement">
-          {"You’ve finished the film or mixed the track. Now give people a reason to".split(" ").map((word, n) => (
-            <span key={n}>{word} </span>
-          ))}
-          <em>press play.</em>
-        </h2>
-        <p className="story-copy">
-          FRAME turns your creative brief into a YouTube release kit. Bring a
-          scene, a lyric or a rough idea. Leave with a title, artwork and copy
-          that fit your release.
-        </p>
-        <div className="story-screen">
-          <img src="/library/stock-house-lights.webp" alt="" loading="lazy" />
+      <section
+        className="frame-story"
+        id="inside"
+        aria-labelledby="story-heading"
+      >
+        <div className="story-index">The studio</div>
+        <div className="story-split">
+          <h2 id="story-heading" className="story-title">
+            You made it.
+            <br />
+            Now get it <em>seen.</em>
+          </h2>
+          <div className="thread-wrap" aria-hidden="true">
+            Two modes. One studio.
+            <div className="story-thread" />
+          </div>
+          <p>
+            FRAME turns your film or music brief into a YouTube release kit.
+            Find the right title, design the thumbnail and write the words that
+            bring people to your work.
+          </p>
         </div>
       </section>
 
-      <section className="frame-story" aria-labelledby="under-heading">
-        <div className="story-index">04 <span /> Two creative modes</div>
-        <h2 className="story-title" id="under-heading">Under <em>FRAME</em></h2>
-        <div className="story-modes">
-          {examples.map((ex, j) => (
-            <button
-              key={ex.mode}
-              aria-pressed={demo === j}
-              className="poster"
-              onClick={() => pick(j)}
+      <section className="story-reel" aria-labelledby="under-heading">
+        <div className="reel-stage">
+          <div className="reel-frame" aria-hidden="true">
+            <motion.img
+              key={demo}
+              initial={{ opacity: reduce ? 1 : 0.2 }}
+              animate={{ opacity: 1 }}
+              src={demo ? "/music.webp" : "/film.webp"}
+              alt=""
+            />
+          </div>
+          <div className="reel-deck" aria-hidden="true">
+            {posters.map((name, n) => (
+              <div
+                className="reel-card"
+                key={name}
+                style={{ left: n * 10 + "%", bottom: n * 8 + "%" }}
+              >
+                <img
+                  loading="lazy"
+                  src={"/library/stock-" + name + ".webp"}
+                  alt=""
+                />
+                <span>{name.replaceAll("-", " ")}</span>
+              </div>
+            ))}
+          </div>
+          <div className="frame-story">
+            <h2 className="story-index" id="under-heading">
+              Under FRAME
+            </h2>
+            <div className="reel-modes">
+              {examples.map((ex, j) => (
+                <button
+                  key={ex.mode}
+                  aria-pressed={demo === j}
+                  onClick={() => pick(j)}
+                >
+                  {ex.mode}
+                </button>
+              ))}
+            </div>
+            <motion.div
+              key={demo}
+              aria-live="polite"
+              initial={reduce ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
             >
-              <img loading="lazy" src={j ? "/music.webp" : "/film.webp"} alt="" />
-              <span>
-                {ex.mode}
-                <small>{ex.name}</small>
-              </span>
-              <ArrowUpRight aria-hidden="true" />
-            </button>
-          ))}
+              <h3>{b.name}</h3>
+              <p>{b.concept}</p>
+              <small>Sample title</small>
+              <strong>{kit.titles[0]}</strong>
+              <button className="btn" onClick={() => open(demo)}>
+                Explore sample kit <ArrowRight />
+              </button>
+            </motion.div>
+          </div>
         </div>
-        <motion.div
-          className="pair story-sample"
-          key={demo}
-          initial={reduce ? false : { opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.42 }}
-          aria-live="polite"
-        >
-          <div>
-            <small>01 / Creative concept</small>
-            <p>{b.concept}</p>
-          </div>
-          <div>
-            <small>02 / Sample release</small>
-            <h3>{kit.titles[0]}</h3>
-            <p>{kit.hashtags.join(" ")}</p>
-            <button className="btn" onClick={() => open(demo)}>
-              Explore sample kit <ArrowRight />
-            </button>
-          </div>
-        </motion.div>
       </section>
 
       <section className="frame-story" aria-labelledby="process-heading">
-        <div className="story-index">06 <span /> How it works</div>
-        <h2 className="story-title" id="process-heading">What holds <em>it up</em></h2>
+        <div className="story-index">What holds it up</div>
+        <h2 className="story-title" id="process-heading">
+          From first idea
+          <br />
+          to <em>release day.</em>
+        </h2>
         <ol className="story-process">
-          {[
-            ["Describe", "Tell FRAME who you’re making this for. A genre, a mood and one vivid detail give the writing a direction.", "open-road"],
-            ["Generate", "Compare five titles and two descriptions. See which title FRAME recommends and why, then try it against a thumbnail.", "headliner"],
-            ["Refine and export", "Keep the lines you love. Rewrite a section, adjust your artwork and preview the release before you export.", "matinee"],
-          ].map(([title, text, image], n) => (
-            <li key={title}>
-              <div>
-                <small>0{n + 1} / 03</small>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </div>
-              <figure>
-                <img loading="lazy" src={`/library/stock-${image}.webp`} alt="" />
-              </figure>
-            </li>
-          ))}
+          <li>
+            <h3>Describe</h3>
+            <p>
+              Start with a scene, a lyric or a rough idea. Add the mood and the
+              audience you have in mind.
+            </p>
+          </li>
+          <li>
+            <h3>Generate</h3>
+            <p>
+              Compare five titles, see why one stands out and choose between
+              short and detailed descriptions.
+            </p>
+          </li>
+          <li>
+            <h3>Refine and export</h3>
+            <p>
+              Lock the lines you love, edit the artwork and preview your release
+              before you download the kit.
+            </p>
+          </li>
         </ol>
+        <Pipeline reduce={reduce} />
         <details className="story-kit">
-          <summary>What’s in the kit <small>{Object.keys(labels).length} outputs</small></summary>
+          <summary>
+            What’s in the kit{" "}
+            <small>{Object.keys(labels).length} outputs</small>
+          </summary>
           <ul>
             {Object.values(labels).map((label, n) => (
               <li key={label}>
@@ -386,22 +546,73 @@ export function Home({
 
       <footer className="story-footer">
         <div className="frame-story">
-          <div className="story-index">09 <span /> Your next release</div>
-          <h2 className="story-title">Let’s <em>build.</em></h2>
-          <button className="btn primary" onClick={() => start(i)}>
-            Create your kit <ArrowUpRight />
-          </button>
+          <div className="story-index">Let’s build</div>
+          <div className="story-contact">
+            <h2 className="story-title">
+              What are you
+              <br />
+              <em>releasing?</em>
+            </h2>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const fields = new FormData(e.currentTarget);
+                start(Number(fields.get("mode")), {
+                  name: String(fields.get("name")).trim(),
+                  concept: String(fields.get("concept")).trim(),
+                });
+              }}
+            >
+              <label>
+                Project name
+                <input name="name" maxLength={80} placeholder="Working title" />
+              </label>
+              <label>
+                Format
+                <select name="mode" defaultValue="0">
+                  {examples.map((ex, n) => (
+                    <option key={ex.mode} value={n}>
+                      {ex.mode}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Creative concept
+                <textarea
+                  name="concept"
+                  maxLength={2000}
+                  rows={4}
+                  placeholder="Describe a scene, a sound or an idea…"
+                />
+              </label>
+              <button className="btn primary">
+                Continue in Studio <ArrowUpRight />
+              </button>
+            </form>
+          </div>
           <div className="story-links">
             <b>FRAME</b>
             {["Overview", "Studio", "Projects"].map((page) => (
-              <button key={page} onClick={() => page === "Overview"
-                ? window.scrollTo({ top: 0, behavior: reduce ? "instant" : "smooth" })
-                : go(page)}>
+              <button
+                key={page}
+                onClick={() =>
+                  page === "Overview"
+                    ? window.scrollTo({
+                        top: 0,
+                        behavior: reduce ? "instant" : "smooth",
+                      })
+                    : go(page)
+                }
+              >
                 {page}
               </button>
             ))}
           </div>
-          <p>Inter, Space Grotesk and Instrument Serif are used under the SIL Open Font License.</p>
+          <p>
+            Inter, Space Grotesk and Instrument Serif are used under the SIL
+            Open Font License.
+          </p>
         </div>
       </footer>
     </div>
