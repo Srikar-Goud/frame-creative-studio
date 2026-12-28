@@ -82,8 +82,7 @@ button:disabled {
   opacity: 0.55;
   cursor: wait;
 }
-:focus-visible,
-label:has(:focus-visible) {
+:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
@@ -505,9 +504,11 @@ select {
 input.search {
   max-width: 280px;
 }
-input:focus,
+/* Use the field's rounded border as its only focus indicator. */
+input:is(:not([type]), [type="text"], [type="search"], [type="number"], [type="email"], [type="url"]):focus,
 textarea:focus,
 select:focus {
+  outline: none;
   border-color: var(--accent);
 }
 textarea {
@@ -1467,21 +1468,22 @@ dialog[aria-label="History"] .panel {
     pointer-events: none;
     --x: calc(50vw - var(--pad) - var(--mark) / 2);
     --y: calc(50dvh - var(--header-height) / 2);
-    --ease: cubic-bezier(.65,0,.16,1);
+    --ease: cubic-bezier(.45, 0, .24, 1);
     transform-origin: calc(var(--mark) / 2) 50%;
     animation: dock-logo 2s var(--ease) both;
   }
   html[data-hero-intro] .overlay .brand svg {
     overflow: visible;
-    animation: turn-mark 2s var(--ease) both;
+    transform-origin: center;
+    animation: turn-mark 2s cubic-bezier(.42, 0, .3, 1) both;
   }
   html[data-hero-intro] .overlay .brand path:nth-child(-n+4) {
-    animation: attach-corner .24s cubic-bezier(.2,.85,.25,1) both;
+    animation: attach-corner .20s cubic-bezier(.2,.85,.25,1) both;
   }
   .overlay .brand path:nth-child(1) { --dx:-9px; --dy:-9px; }
-  html[data-hero-intro] .overlay .brand path:nth-child(2) { --dx:9px; --dy:-9px; animation-delay:.085s; }
-  html[data-hero-intro] .overlay .brand path:nth-child(3) { --dx:9px; --dy:9px; animation-delay:.17s; }
-  html[data-hero-intro] .overlay .brand path:nth-child(4) { --dx:-9px; --dy:9px; animation-delay:.255s; }
+  html[data-hero-intro] .overlay .brand path:nth-child(2) { --dx:9px; --dy:-9px; animation-delay:.065s; }
+  html[data-hero-intro] .overlay .brand path:nth-child(3) { --dx:9px; --dy:9px; animation-delay:.13s; }
+  html[data-hero-intro] .overlay .brand path:nth-child(4) { --dx:-9px; --dy:9px; animation-delay:.195s; }
   html[data-hero-intro] .overlay .brand span {
     animation: slide-name 2s var(--ease) both;
   }
@@ -1490,21 +1492,25 @@ dialog[aria-label="History"] .panel {
   from {opacity:0; transform:translate(var(--dx),var(--dy))}
 }
 @keyframes dock-logo {
-  0%,24%,67% {transform:translate(var(--x), var(--y)) scale(2.3)}
-  40%,51% {transform:translate(calc(var(--x) - 96%),var(--y)) scale(2.3)}
-  99%,100% {transform:translate(0,0) scale(1)}
+  0%, 20%, 74% { transform: translate(var(--x), var(--y)) scale(2.3); }
+  43%, 51% { transform: translate(calc(var(--x) - 96%), var(--y)) scale(2.3); }
+  100% { transform: translate(0, 0) scale(1); }
 }
+/* Let each turn travel just past upright before easing back into place. */
 @keyframes turn-mark {
-  0%,24%,67%,100% {transform:rotate(0)}
-  40%,51% {transform:rotate(360deg)}
+  0%, 20% { transform: rotate(0); }
+  39% { transform: rotate(374deg); }
+  45%, 50% { transform: rotate(360deg); }
+  69% { transform: rotate(-14deg); }
+  75%, 100% { transform: rotate(0); }
 }
 @keyframes slide-name {
-  0%,25%,66%,88% {clip-path: inset(0 100% 0 0);transform: translateX(-18%)}
-  40%,51%,100% {clip-path: inset(0);transform:translateX(0)}
+  0%, 23%, 72%, 88% { clip-path: inset(0 100% 0 0); transform: translateX(-18%); }
+  42%, 51%, 100% { clip-path: inset(0); transform: translateX(0); }
 }
 @keyframes intro-curtain {
-  0%,68% {opacity:1}
-  98%,100% {opacity:0}
+  0%, 74% { opacity: 1; }
+  99%, 100% { opacity: 0; }
 }
 
 /* Scene motion stays inside the parallax image, below the readability shade. */
