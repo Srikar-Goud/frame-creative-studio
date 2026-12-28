@@ -96,6 +96,44 @@ const steps = [
   ["Export", "Download the release kit as text, Markdown or JSON."],
 ];
 
+function ReelBackground({
+  music,
+  reduce,
+}: {
+  music: boolean;
+  reduce: boolean;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  const src = music ? "/reel-music" : "/reel-film";
+  useEffect(() => {
+    const player = video.current;
+    if (!player || reduce) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) player.pause();
+      else void player.play().catch(() => {}); // Keep the poster if autoplay is unavailable.
+    });
+    observer.observe(player);
+    return () => {
+      observer.disconnect();
+      player.pause();
+    };
+  }, [reduce, src]);
+  return (
+    <div className="reel-frame" aria-hidden="true">
+      <video
+        key={src}
+        ref={video}
+        src={src + ".mp4"}
+        poster={src + ".webp"}
+        preload="none"
+        muted
+        loop
+        playsInline
+      />
+    </div>
+  );
+}
+
 function Pipeline({ reduce }: { reduce: boolean }) {
   const [step, select] = useState(0);
   const [paused, pause] = useState(false);
@@ -257,7 +295,7 @@ export function Home({
                 )
                 .to(
                   card,
-                  { opacity: 0, scale: 1.9, yPercent: -12, duration: 1 },
+                  { autoAlpha: 0, scale: 1.9, yPercent: -12, duration: 1 },
                   n + 1,
                 );
             });
@@ -435,28 +473,35 @@ export function Home({
 
       <section className="story-reel" aria-labelledby="under-heading">
         <div className="reel-stage">
-          <div className="reel-frame" aria-hidden="true">
-            <motion.img
-              key={demo}
-              initial={{ opacity: reduce ? 1 : 0.2 }}
-              animate={{ opacity: 1 }}
-              src={demo ? "/music.webp" : "/film.webp"}
-              alt=""
-            />
-          </div>
+          <ReelBackground music={demo === 1} reduce={reduce} />
           <div className="reel-deck" aria-hidden="true">
             {posters.map((name, n) => (
               <div
                 className="reel-card"
                 key={name}
                 style={{ left: n * 10 + "%", bottom: n * 8 + "%" }}
+                onPointerMove={(event) => {
+                  if (reduce || event.pointerType !== "mouse") return;
+                  const card = event.currentTarget;
+                  const box = card.getBoundingClientRect();
+                  const x = (event.clientX - box.left) / box.width - 0.5;
+                  const y = (event.clientY - box.top) / box.height - 0.5;
+                  card.style.setProperty("--tilt-x", -y * 22 + "deg");
+                  card.style.setProperty("--tilt-y", x * 26 + "deg");
+                  card.style.setProperty(
+                    "--shine",
+                    (x + 0.5) * 100 + "% " + (y + 0.5) * 100 + "%",
+                  );
+                }}
               >
-                <img
-                  loading="lazy"
-                  src={"/library/stock-" + name + ".webp"}
-                  alt=""
-                />
-                <span>{name.replaceAll("-", " ")}</span>
+                <div className="reel-face">
+                  <img
+                    loading="lazy"
+                    src={"/library/stock-" + name + ".webp"}
+                    alt=""
+                  />
+                  <span>{name.replaceAll("-", " ")}</span>
+                </div>
               </div>
             ))}
           </div>

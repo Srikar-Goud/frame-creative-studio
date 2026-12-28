@@ -70,9 +70,13 @@ function Logo() {
         stroke="currentColor"
         strokeWidth="3"
       >
-        <path d="M2 13V3h11m10 0h11v10m0 10v10H23M2 23v10h11M12 26V11h13M12 18h10" />
+        <path d="M2 13V3h11" />
+        <path d="M23 3h11v10" />
+        <path d="M34 23v10H23" />
+        <path d="M2 23v10h11" />
+        <path d="M12 26V11h13M12 18h10" />
       </svg>
-      FRAME
+      <span>FRAME</span>
     </span>
   );
 }
