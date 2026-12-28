@@ -81,7 +81,7 @@ export function Home({
   const b = examples[demo],
     kit = sample(b);
   useEffect(() => {
-    if (reduce) return;
+    if (reduce || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let active = true,
       cleanup = () => {};
     Promise.all([import("gsap"), import("gsap/ScrollTrigger")]).then(
@@ -99,16 +99,67 @@ export function Home({
               scrub: true,
             },
           });
-          gsap.utils.toArray<HTMLElement>(".reveal").forEach((el) =>
-            gsap.from(el, {
-              y: 45,
-              opacity: 0,
-              duration: 0.85,
-              scrollTrigger: { trigger: el, start: "top 96%", once: true },
+          gsap.from(".story-statement > *", {
+            opacity: 0.32,
+            stagger: 0.08,
+            duration: 0.35,
+            ease: "none",
+            scrollTrigger: {
+              trigger: ".story-statement",
+              start: "top 85%",
+              end: "bottom 55%",
+              scrub: 0.45,
+            },
+          });
+          gsap.from(".story-screen", {
+            clipPath: "inset(14% 30% round 24px)",
+            ease: "power2.out",
+            scrollTrigger: {
+              trigger: ".story-screen",
+              start: "top 92%",
+              end: "center 48%",
+              scrub: 0.6,
+            },
+          });
+          gsap.utils.toArray<HTMLElement>(".story-title").forEach((title) =>
+            gsap.from(title, {
+              y: 38,
+              clipPath: "inset(0 0 100% 0)",
+              duration: 1,
+              ease: "power3.out",
+              scrollTrigger: { trigger: title, start: "top 94%", once: true },
             }),
           );
+          gsap.utils.toArray<HTMLElement>(".story-process li").forEach((card) =>
+            gsap.from(card.querySelectorAll("img"), {
+              scale: 1.12,
+              ease: "none",
+              scrollTrigger: {
+                trigger: card,
+                start: "top bottom",
+                end: "top 20%",
+                scrub: 0.45,
+              },
+            }),
+          );
+          gsap.from(".story-footer .frame-story", {
+            y: 64,
+            ease: "none",
+            scrollTrigger: {
+              trigger: ".story-footer",
+              start: "top bottom",
+              end: "bottom bottom",
+              scrub: 0.4,
+            },
+          });
         }, root);
-        cleanup = () => ctx.revert();
+        // The sample and kit disclosure can shift the chapters below them.
+        const size = new ResizeObserver(() => ScrollTrigger.refresh());
+        if (root.current) size.observe(root.current);
+        cleanup = () => {
+          size.disconnect();
+          ctx.revert();
+        };
       },
     );
     return () => {
@@ -234,36 +285,52 @@ export function Home({
           </button>
         </div>
       </section>
-      <section id="inside" className="wrap">
-        <div className="eyebrow reveal">
-          <span className="rule" />
-          Inside FRAME
-        </div>
-        <h2 className="reveal">
-          One idea. <em>A full release.</em>
+      <section className="frame-story" id="inside" aria-labelledby="story-heading">
+        <div className="story-index">03 <span /> The studio</div>
+        <h2 id="story-heading" className="story-statement">
+          {"You’ve finished the film or mixed the track. Now give people a reason to".split(" ").map((word, n) => (
+            <span key={n}>{word} </span>
+          ))}
+          <em>press play.</em>
         </h2>
-        <div className="grid md:grid-cols-2 gap-5 reveal">
+        <p className="story-copy">
+          FRAME turns your creative brief into a YouTube release kit. Bring a
+          scene, a lyric or a rough idea. Leave with a title, artwork and copy
+          that fit your release.
+        </p>
+        <div className="story-screen">
+          <img src="/library/stock-house-lights.webp" alt="" loading="lazy" />
+        </div>
+      </section>
+
+      <section className="frame-story" aria-labelledby="under-heading">
+        <div className="story-index">04 <span /> Two creative modes</div>
+        <h2 className="story-title" id="under-heading">Under <em>FRAME</em></h2>
+        <div className="story-modes">
           {examples.map((ex, j) => (
             <button
-              key={j}
+              key={ex.mode}
               aria-pressed={demo === j}
               className="poster"
               onClick={() => pick(j)}
             >
-              <img
-                loading="lazy"
-                src={j ? "/music.webp" : "/film.webp"}
-                alt=""
-              />
+              <img loading="lazy" src={j ? "/music.webp" : "/film.webp"} alt="" />
               <span>
                 {ex.mode}
                 <small>{ex.name}</small>
               </span>
-              <ArrowUpRight />
+              <ArrowUpRight aria-hidden="true" />
             </button>
           ))}
         </div>
-        <div className="pair reveal">
+        <motion.div
+          className="pair story-sample"
+          key={demo}
+          initial={reduce ? false : { opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.42 }}
+          aria-live="polite"
+        >
           <div>
             <small>01 / Creative concept</small>
             <p>{b.concept}</p>
@@ -276,63 +343,66 @@ export function Home({
               Explore sample kit <ArrowRight />
             </button>
           </div>
-        </div>
-        <section className="steps reveal">
-          <h2>
-            How it <em>works</em>
-          </h2>
-          <ol className="grid md:grid-cols-3 gap-6">
-            {[
-              ["Describe", "Tell FRAME about the story, sound and audience."],
-              [
-                "Generate",
-                "Get five title options, two descriptions and a plan for promoting your release.",
-              ],
-              [
-                "Refine and export",
-                "Choose a title, edit the copy and download your kit.",
-              ],
-            ].map(([title, text], n) => (
-              <li key={title}>
-                <small>0{n + 1}</small>
+        </motion.div>
+      </section>
+
+      <section className="frame-story" aria-labelledby="process-heading">
+        <div className="story-index">06 <span /> How it works</div>
+        <h2 className="story-title" id="process-heading">What holds <em>it up</em></h2>
+        <ol className="story-process">
+          {[
+            ["Describe", "Tell FRAME who you’re making this for. A genre, a mood and one vivid detail give the writing a direction.", "open-road"],
+            ["Generate", "Compare five titles and two descriptions. See which title FRAME recommends and why, then try it against a thumbnail.", "headliner"],
+            ["Refine and export", "Keep the lines you love. Rewrite a section, adjust your artwork and preview the release before you export.", "matinee"],
+          ].map(([title, text, image], n) => (
+            <li key={title}>
+              <div>
+                <small>0{n + 1} / 03</small>
                 <h3>{title}</h3>
                 <p>{text}</p>
-              </li>
-            ))}
-          </ol>
-        </section>
-        <section className="steps reveal">
-          <h2>
-            What’s in <em>the kit</em>
-          </h2>
-          <ul className="grid sm:grid-cols-2 md:grid-cols-3">
+              </div>
+              <figure>
+                <img loading="lazy" src={`/library/stock-${image}.webp`} alt="" />
+              </figure>
+            </li>
+          ))}
+        </ol>
+        <details className="story-kit">
+          <summary>What’s in the kit <small>{Object.keys(labels).length} outputs</small></summary>
+          <ul>
             {Object.values(labels).map((label, n) => (
-              <li key={label} className="flex items-center gap-4">
+              <li key={label}>
                 <small>{String(n + 1).padStart(2, "0")}</small>
                 {label}
               </li>
             ))}
           </ul>
-          <p>
-            Only your brief, current copy and requested edits go to the API.
-            Thumbnails stay in your browser.
-          </p>
+        </details>
+        <p className="story-note">
+          Text generation uses your brief, current copy and requested edits.
+          Uploaded images stay in your browser.
+        </p>
+      </section>
+
+      <footer className="story-footer">
+        <div className="frame-story">
+          <div className="story-index">09 <span /> Your next release</div>
+          <h2 className="story-title">Let’s <em>build.</em></h2>
           <button className="btn primary" onClick={() => start(i)}>
             Create your kit <ArrowUpRight />
           </button>
-        </section>
-      </section>
-      <footer>
-        <b>FRAME</b>
-        {["Overview", "Studio", "Projects"].map((page) => (
-          <button key={page} onClick={() => go(page)}>
-            {page}
-          </button>
-        ))}
-        <p>
-          Inter, Space Grotesk and Instrument Serif are used under the SIL Open
-          Font License.
-        </p>
+          <div className="story-links">
+            <b>FRAME</b>
+            {["Overview", "Studio", "Projects"].map((page) => (
+              <button key={page} onClick={() => page === "Overview"
+                ? window.scrollTo({ top: 0, behavior: reduce ? "instant" : "smooth" })
+                : go(page)}>
+                {page}
+              </button>
+            ))}
+          </div>
+          <p>Inter, Space Grotesk and Instrument Serif are used under the SIL Open Font License.</p>
+        </div>
       </footer>
     </div>
   );
