@@ -36,6 +36,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   const root = document.documentElement;
   root.setAttribute('data-hero-intro', '');
   function dismiss() {
+    window.removeEventListener('animationend', finished);
     root.removeAttribute('data-hero-intro');
     window.removeEventListener('keydown', dismiss);
     window.removeEventListener('hashchange', dismiss);
@@ -44,44 +45,16 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   window.addEventListener('keydown', dismiss);
   window.addEventListener('hashchange', dismiss);
   window.addEventListener('pointerdown', dismiss);
-  setTimeout(dismiss, 2000);
+  function finished(event) {
+    if (event.animationName === 'dock-logo') dismiss();
+  }
+  window.addEventListener('animationend', finished);
+  setTimeout(dismiss, 4000);
 })()`,
           }}
         />
       </head>
-      <body>
-        <div className="hero-intro" aria-hidden="true">
-          <div className="intro-eye">
-            <svg
-              viewBox="-100 -100 200 200"
-              fill="#09090b"
-              stroke="#d3f88b"
-              strokeWidth=".45"
-            >
-              {Array.from({ length: 10 }, (_, n) => (
-                <g key={n} transform={`rotate(${36 * n})`}>
-                  <path d="M0 0 Q-22 -58 0 -100 A100 100 0 0 1 58.78 -80.9 Q16.3 -59.8 0 0" />
-                </g>
-              ))}
-            </svg>
-          </div>
-          <div className="intro-lockup">
-            <svg
-              viewBox="0 0 36 36"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="3"
-              width="54"
-              height="54"
-            >
-              <path d="M2 13V3h11m10 0h11v10m0 10v10H23M2 23v10h11" />
-              <path d="M12 26V11h13M12 18h10" />
-            </svg>
-            <span>FRAME</span>
-          </div>
-        </div>
-        {children}
-      </body>
+      <body>{children}</body>
     </html>
   );
 }

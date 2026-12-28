@@ -117,7 +117,9 @@ label:has(:focus-visible) {
   box-shadow: 0 0 25px #d3f88b22;
 }
 header {
-  height: 86px;
+  --header-height: 86px;
+  --mark: 32px;
+  height: var(--header-height);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -147,6 +149,7 @@ header {
   animation: reveal 0.7s ease-out;
 }
 .brand svg {
+  width: var(--mark);
   color: var(--accent);
 }
 nav {
@@ -686,15 +689,14 @@ dialog::backdrop {
 }
 @media (max-width: 640px) {
   header {
-    height: 72px;
+    --header-height: 72px;
+    --mark: 26px;
   }
   .brand {
     font-size: 18px;
     gap: 7px;
   }
-  .brand svg {
-    width: 26px;
-  }
+
   header .btn {
     font-size: 12px;
     padding: 10px 12px;
@@ -1436,108 +1438,70 @@ dialog[aria-label="History"] .panel {
 }
 @media (max-width: 420px) {
   header.has-account {
-    padding-inline: 12px;
+    --pad: 12px;
   }
   header.has-account .gap-4 {
     gap: 3px;
   }
 }
 
-/* The server-rendered cover stays dormant unless the initial navigation was
-   a hero reload. The page and hero media load underneath it. */
-.hero-intro {
-  display: none;
-}
+.overlay .brand { animation:none }
+/* Move the header's own mark so the last frame is its resting position. */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-hero-intro] .hero-intro {
+  html[data-hero-intro] { overflow-x: clip }
+  html[data-hero-intro] header.overlay::before {
+    content: "";
     position: fixed;
     inset: 0;
-    z-index: 1000;
-    display: grid;
-    place-items: center;
-    background:#09090b;
-    --accent:#d3f88b;
-    user-select: none;
-    animation: frame-aperture 1.8s cubic-bezier(0.76, 0, 0.24, 1) both;
+    background: #09090b;
+    z-index: 1;
+    pointer-events: none;
+    animation: intro-curtain 2s both;
   }
-  .intro-eye {
-    position:absolute;
-    width:135vw;
-    height:78svh;
-    border-radius:50%;
-    border:1px solid #d3f88b;
-    background:radial-gradient(ellipse,#bbef54, #688419 25%,#09090b 65%);
-    box-shadow:inset 0 6px 22px -9px #d3f88b,0 -9px 34px -18px #c8ff68;
-    display:grid;
-    place-items:center;
-    animation:eye-open 1.8s cubic-bezier(.65,0,.2,1) both;
+  html[data-hero-intro] .overlay .brand {
+    position: relative;
+    z-index: 2;
+    pointer-events: none;
+    --x: calc(50vw - var(--pad) - var(--mark) / 2);
+    --y: calc(50dvh - var(--header-height) / 2);
+    --ease: cubic-bezier(.65,0,.16,1);
+    transform-origin: calc(var(--mark) / 2) 50%;
+    animation: dock-logo 2s var(--ease) both;
   }
-  .intro-eye svg {
-    width: min(64svh, 92vw);
-    border-radius:50%;overflow:hidden;
-    animation:iris-spin 1.65s ease-in-out both;
+  html[data-hero-intro] .overlay .brand svg {
+    overflow: visible;
+    animation: turn-mark 2s var(--ease) both;
   }
-  .intro-eye path {transform-origin:0 -100px;animation:blade-open 1.62s ease-in-out both}
-  @keyframes blade-open {65% {transform:rotate(0)} to {transform:rotate(75deg)}}
-  @keyframes iris-spin {from {transform:rotate(-80deg)} to {transform:rotate(40deg)}}
-  @keyframes eye-open {from {transform:scaleY(.003)} 36%,72% {transform:scale(1)} to {transform:scale(2.5)}}
-  .intro-lockup {
-    position:relative;
-    padding:.38em .5em;
-    background:#09090b;
-    border-radius:10px;
-    color:#fff;
-    display: flex;
-    align-items: center;
-    gap: 0.42em;
-    font: 700 clamp(29px, 8vw, 54px)/1 Space, sans-serif;
-    letter-spacing: 0.13em;
-    animation: frame-exit 420ms 1.08s ease-in both;
+  html[data-hero-intro] .overlay .brand path:nth-child(-n+4) {
+    animation: attach-corner .24s cubic-bezier(.2,.85,.25,1) both;
   }
-  .intro-lockup svg {
-    width: 1.32em;
-    height: 1.32em;
-    color: var(--accent);
-  }
-  .intro-lockup path {
-    stroke-dasharray: 32;
-    animation: frame-trace 570ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .intro-lockup path + path {
-    animation-delay: 170ms;
-  }
-  .intro-lockup span {
-    animation: frame-typeset 750ms 210ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  .overlay .brand path:nth-child(1) { --dx:-9px; --dy:-9px; }
+  html[data-hero-intro] .overlay .brand path:nth-child(2) { --dx:9px; --dy:-9px; animation-delay:.085s; }
+  html[data-hero-intro] .overlay .brand path:nth-child(3) { --dx:9px; --dy:9px; animation-delay:.17s; }
+  html[data-hero-intro] .overlay .brand path:nth-child(4) { --dx:-9px; --dy:9px; animation-delay:.255s; }
+  html[data-hero-intro] .overlay .brand span {
+    animation: slide-name 2s var(--ease) both;
   }
 }
-@keyframes frame-trace {
-  from { stroke-dashoffset: 32; }
-  to { stroke-dashoffset: 0; }
+@keyframes attach-corner {
+  from {opacity:0; transform:translate(var(--dx),var(--dy))}
 }
-@keyframes frame-typeset {
-  from {
-    clip-path: inset(0 100% 0 0);
-    transform: translateX(-0.3em);
-    opacity: 0;
-  }
-  to {
-    clip-path: inset(0);
-    transform: translateX(0);
-    opacity: 1;
-  }
+@keyframes dock-logo {
+  0%,24%,67% {transform:translate(var(--x), var(--y)) scale(2.3)}
+  40%,51% {transform:translate(calc(var(--x) - 96%),var(--y)) scale(2.3)}
+  99%,100% {transform:translate(0,0) scale(1)}
 }
-@keyframes frame-exit {
-  to {
-    opacity: 0;
-    transform: scale(1.045);
-  }
+@keyframes turn-mark {
+  0%,24%,67%,100% {transform:rotate(0)}
+  40%,51% {transform:rotate(360deg)}
 }
-@keyframes frame-aperture {
-  0%, 72% { clip-path: inset(0); }
-  100% {
-    opacity:0;
-    visibility: hidden;
-  }
+@keyframes slide-name {
+  0%,25%,66%,88% {clip-path: inset(0 100% 0 0);transform: translateX(-18%)}
+  40%,51%,100% {clip-path: inset(0);transform:translateX(0)}
+}
+@keyframes intro-curtain {
+  0%,68% {opacity:1}
+  98%,100% {opacity:0}
 }
 
 /* Scene motion stays inside the parallax image, below the readability shade. */
@@ -1715,9 +1679,11 @@ dialog[aria-label="History"] .panel {
   isolation: isolate;
 }
 .reel-stage .frame-story {
+  pointer-events: none;
   padding: 0;
 }
-.reel-stage .frame-story > div {
+.reel-stage .frame-story > div, .reel-stage .story-index {
+  pointer-events:auto;
   width: 32%;
 }
 .reel-modes {
@@ -1757,7 +1723,7 @@ dialog[aria-label="History"] .panel {
   border-radius: 16px;
   overflow: hidden;
 }
-.reel-frame img,
+.reel-frame video,
 .reel-card img {
   width: 100%;
   height: 100%;
@@ -1771,11 +1737,38 @@ dialog[aria-label="History"] .panel {
   position: absolute;
   width: 24%;
   height: 34%;
+  transform: rotateY(-19deg);
+  perspective: 640px;
+}
+.reel-face {
+  position: absolute;
+  inset: 0;
   border-radius: 9px;
   overflow: hidden;
-  transform: rotateY(-19deg);
+  pointer-events: none;
   box-shadow: 0 12px 26px #0008;
   border: 1px solid #ffffff33;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .reel-frame video { animation: reel-in .55s ease-out }
+  .reel-face { transition: transform .48s cubic-bezier(.2,.75,.2,1) }
+}
+@keyframes reel-in {from { opacity:0; transform:scale(1.04) }}
+@media (hover:hover) and (pointer:fine) and (prefers-reduced-motion: no-preference) {
+  .reel-card:hover { z-index: 30 !important }
+  .reel-card:hover .reel-face {
+    transition-duration:.22s;
+    transform:translateY(-6%) rotateX(var(--tilt-x,0deg)) rotateY(var(--tilt-y,0deg)) scale(1.12);
+  }
+  .reel-face::after {
+    content:"";
+    position:absolute;
+    inset:0;
+    background:radial-gradient(circle at var(--shine,center),#fff4,transparent 64%);
+    opacity:0;
+    transition:opacity .3s;
+  }
+  .reel-card:hover .reel-face::after {opacity:1}
 }
 .reel-card span {
   position: absolute;
