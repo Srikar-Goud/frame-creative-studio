@@ -96,6 +96,33 @@ const steps = [
   ["Export", "Download the release kit as text, Markdown or JSON."],
 ];
 
+function StoryBridge({
+  target,
+  label,
+  caption,
+}: {
+  target: string;
+  label: string;
+  caption?: string;
+}) {
+  return (
+    <div className="story-bridge">
+      {caption && <span>{caption}</span>}
+      <div className="story-thread" aria-hidden="true" />
+      <button
+        aria-label={label}
+        onClick={() => {
+          const section = document.getElementById(target);
+          section?.querySelector("h2")?.focus({ preventScroll: true });
+          section?.scrollIntoView({ block: "start" });
+        }}
+      >
+        <ArrowDown size={16} aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
+
 function ReelBackground({
   music,
   reduce,
@@ -132,6 +159,66 @@ function ReelBackground({
       />
     </div>
   );
+}
+
+function WorkflowScene({ stage }: { stage: string }) {
+  const still = <img src="/film.webp" alt="" loading="lazy" />;
+  switch (stage) {
+    case "Brief":
+      return (
+        <div className="brief-lines">
+          {[
+            "A lone traveler.",
+            "A planet in its last hour.",
+            "One final sunset.",
+          ].map((line) => (
+            <span key={line}>{line}</span>
+          ))}
+        </div>
+      );
+    case "Titles":
+      return (
+        <div className="title-choices">
+          <span>Beyond the Horizon</span>
+          <strong>
+            The Last Light <Check size={16} />
+          </strong>
+          <span>One Last Sunset</span>
+        </div>
+      );
+    case "Artwork":
+      return (
+        <div className="cover-reveal">
+          {still}
+          <em>The Last Light</em>
+        </div>
+      );
+    case "Preview":
+      return (
+        <div className="screen-preview">
+          <div>
+            {still}
+            <Play fill="currentColor" size={16} />
+          </div>
+          <div>
+            {still}
+            <Play fill="currentColor" size={12} />
+          </div>
+        </div>
+      );
+    case "Export":
+      return (
+        <div className="export-scene">
+          <span>TXT</span>
+          <span>MD</span>
+          <span>JSON</span>
+          <div>
+            <ArrowDown />
+            <Check />
+          </div>
+        </div>
+      );
+  }
 }
 
 function Pipeline({ reduce }: { reduce: boolean }) {
@@ -178,16 +265,8 @@ function Pipeline({ reduce }: { reduce: boolean }) {
           <small>The Last Light</small>
           <h3>{steps[step][0]}</h3>
           <p>{steps[step][1]}</p>
-          <div className="pipe-meter" aria-hidden="true">
-            {Array.from({ length: 32 }, (_, n) => (
-              <i
-                key={n}
-                style={{
-                  height: 15 + ((n * 37 + step * 23) % 85) + "%",
-                  animationDelay: n * 22 + "ms",
-                }}
-              />
-            ))}
+          <div className="workflow-scene" aria-hidden="true">
+            <WorkflowScene stage={steps[step][0]} />
           </div>
         </div>
       </div>
@@ -244,16 +323,65 @@ export function Home({
               scrub: true,
             },
           });
-          gsap.from(".story-thread", {
-            scaleY: 0,
-            transformOrigin: "top",
-            ease: "none",
+          gsap.utils.toArray<HTMLElement>(".story-bridge").forEach((bridge) => {
+            const line = bridge.querySelector(".story-thread");
+            const button = bridge.querySelector("button");
+            gsap
+              .timeline({
+                scrollTrigger: {
+                  trigger: bridge,
+                  start: "top 97%",
+                  end: "bottom 70%",
+                  scrub: 0.32,
+                },
+              })
+              .from(line, {
+                scaleY: 0,
+                transformOrigin: "top",
+                ease: "none",
+                duration: 0.75,
+              })
+              .from(button, { y: -10, opacity: 0.35, duration: 0.35 }, "-=.12");
+          });
+          // Ease out of the photographic sections as the next one comes in.
+          for (const [trigger, target] of [
+            [".hero", ".hero"],
+            [".story-reel", ".reel-stage"],
+          ]) {
+            gsap.to(target, {
+              opacity: 0.16,
+              ease: "power1.in",
+              scrollTrigger: {
+                trigger,
+                start: "bottom 68%",
+                end: "bottom top",
+                scrub: 0.24,
+              },
+            });
+          }
+          gsap.from(".reel-deck", {
+            yPercent: 10,
+            opacity: 0.2,
+            ease: "power2.out",
             scrollTrigger: {
-              trigger: "#inside",
-              start: "top 65%",
-              end: "bottom 55%",
-              scrub: 0.35,
+              trigger: ".story-reel",
+              start: "top bottom",
+              end: "top 25%",
+              scrub: 0.4,
             },
+          });
+          gsap.utils.toArray<HTMLElement>(".story-index").forEach((heading) => {
+            gsap.from(heading, {
+              x: -16,
+              opacity: 0.4,
+              ease: "power2.out",
+              scrollTrigger: {
+                trigger: heading,
+                start: "top 98%",
+                end: "top 73%",
+                scrub: 0.28,
+              },
+            });
           });
           gsap.utils
             .toArray<HTMLElement>(".story-title, .story-process li")
@@ -326,7 +454,7 @@ export function Home({
     };
   }, [reduce]);
   return (
-    <div ref={root}>
+    <div className="home-story" ref={root}>
       <section
         className="hero"
         onPointerMove={(e) => {
@@ -459,6 +587,7 @@ export function Home({
           </a>
         </div>
       </section>
+      <StoryBridge target="inside" label="Explore the studio" />
       <section
         className="frame-story"
         id="inside"
@@ -466,15 +595,11 @@ export function Home({
       >
         <div className="story-index">The studio</div>
         <div className="story-split">
-          <h2 id="story-heading" className="story-title">
+          <h2 tabIndex={-1} id="story-heading" className="story-title">
             You made it.
             <br />
             Now get it <em>seen.</em>
           </h2>
-          <div className="thread-wrap" aria-hidden="true">
-            Two modes. One studio.
-            <div className="story-thread" />
-          </div>
           <p>
             FRAME turns your film or music brief into a YouTube release kit.
             Find the right title, design the thumbnail and write the words that
@@ -483,7 +608,12 @@ export function Home({
         </div>
       </section>
 
-      <section className="story-reel" aria-labelledby="under-heading">
+      <StoryBridge
+        target="reel"
+        label="Explore Under FRAME"
+        caption="Two modes. One studio."
+      />
+      <section id="reel" className="story-reel" aria-labelledby="under-heading">
         <div className="reel-stage">
           <ReelBackground music={demo === 1} reduce={reduce} />
           <div className="reel-deck" aria-hidden="true">
@@ -518,7 +648,7 @@ export function Home({
             ))}
           </div>
           <div className="frame-story">
-            <h2 className="story-index" id="under-heading">
+            <h2 tabIndex={-1} className="story-index" id="under-heading">
               Under FRAME
             </h2>
             <div className="reel-modes">
@@ -550,9 +680,14 @@ export function Home({
         </div>
       </section>
 
-      <section className="frame-story" aria-labelledby="process-heading">
+      <StoryBridge target="workflow" label="Explore the release workflow" />
+      <section
+        id="workflow"
+        className="frame-story"
+        aria-labelledby="process-heading"
+      >
         <div className="story-index">What holds it up</div>
-        <h2 className="story-title" id="process-heading">
+        <h2 tabIndex={-1} className="story-title" id="process-heading">
           From first idea
           <br />
           to <em>release day.</em>
@@ -601,11 +736,12 @@ export function Home({
         </p>
       </section>
 
-      <footer className="story-footer">
+      <StoryBridge target="build" label="Start your brief" />
+      <footer id="build" className="story-footer">
         <div className="frame-story">
           <div className="story-index">Let’s build</div>
           <div className="story-contact">
-            <h2 className="story-title">
+            <h2 tabIndex={-1} className="story-title">
               What are you
               <br />
               <em>releasing?</em>

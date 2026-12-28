@@ -2,6 +2,7 @@
 import { designFor, type Design } from "./art-model";
 import { gallery, galleryKit } from "./gallery";
 import { useState, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { MotionConfig, motion, AnimatePresence } from "motion/react";
 import {
   ArrowUpRight,
@@ -173,16 +174,32 @@ export default function Page() {
     clearTimeout(toastTimer.current);
     toastTimer.current = setTimeout(() => notify(""), 3200);
   }
+  const navigation = useRef(0);
   function go(page: string, projectId = "") {
     setMenu(false);
     if (generation.current && page !== "Studio") generation.current.abort();
     palette(false);
     find("");
     fail("");
-    setView(page);
-    window.scrollTo(0, 0);
+    const request = ++navigation.current;
     const hash = "#" + page + (projectId ? "/" + projectId : "");
-    if (location.hash !== hash) history.pushState(null, "", hash);
+    const change = () => {
+      setView(page);
+      if (location.hash !== hash) history.pushState(null, "", hash);
+      window.scrollTo({ top: 0, behavior: page === view ? "auto" : "instant" });
+    };
+    if (
+      page === view ||
+      !document.startViewTransition ||
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      change();
+      return;
+    }
+    // Capture the outgoing scroll position before replacing the view.
+    document.startViewTransition(() => {
+      if (request === navigation.current) flushSync(change);
+    });
   }
   function start(i = 0, draft?: { name: string; concept: string }) {
     generation.current?.abort();
@@ -231,7 +248,7 @@ export default function Page() {
     }
     void restore();
     function route() {
-      if (location.hash === "#inside") return;
+      navigation.current++;
       const next = workspaceRoute(location.hash, activeId.current);
       if (next.page !== "Studio") generation.current?.abort();
       if (next.page === "Editor") {
@@ -628,14 +645,7 @@ export default function Page() {
             ))}
           </nav>
         )}
-        <motion.main
-          id="main-content"
-          tabIndex={-1}
-          key={view}
-          initial={{ opacity: 0.75, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.22 }}
-        >
+        <main id="main-content" tabIndex={-1} key={view}>
           {home ? (
             <Home
               firstName={greetingName(account.user?.user_metadata)}
@@ -1160,7 +1170,7 @@ export default function Page() {
               )}
             </div>
           )}
-        </motion.main>
+        </main>
         {accountOpen && (
           <StudioDialog title="Account" onClose={() => showAccount(false)}>
             {account.error && <p role="alert">{account.error}</p>}
