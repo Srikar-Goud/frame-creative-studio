@@ -11,6 +11,59 @@ import {
 } from "lucide-react";
 import { examples, sample, labels } from "./data";
 
+// Relative positions keep the flock together as the hero changes aspect ratio.
+const flock = [
+  // horizontal offset, vertical offset, scale, wingbeat duration in ms
+  [0, 48, 0.85, 760],
+  [4, 25, 0.68, 680],
+  [7, 68, 1, 820],
+  [10, 12, 0.5, 640],
+  [13, 48, 0.64, 710],
+  [17, 80, 0.78, 800],
+  [21, 32, 0.48, 660],
+  [25, 61, 0.6, 740],
+];
+
+function HeroMotion({ music }: { music: boolean }) {
+  if (music)
+    return (
+      <div className="hero-wave" aria-hidden="true">
+        {Array.from({ length: 64 }, (_, n) => (
+          <i
+            key={n}
+            style={{
+              height: 22 + ((n * 37 + n * n * 3) % 79) + "%",
+              animationDelay: -n * 65 + "ms",
+              animationDuration: 1100 + (n % 4) * 90 + "ms",
+            }}
+          />
+        ))}
+      </div>
+    );
+
+  return (
+    <div className="hero-flock" aria-hidden="true">
+      {flock.map(([x, y, scale, beat], n) => (
+        <svg
+          key={n}
+          viewBox="0 0 48 32"
+          style={{
+            left: x + "%",
+            top: y + "%",
+            transform: `scale(${scale}) rotate(${n % 2 ? -6 : 4}deg)`,
+          }}
+        >
+          <path d="M13 18l4-2q2-3 6 0l5 1 6-1-3 4-7-1q-5 2-7-1Z" />
+          <g style={{ animationDuration: beat + "ms", animationDelay: -n * 173 + "ms" }}>
+            <path d="M21 18Q15 4 0 6Q12 8 17 17L22 19Z" />
+            <path d="M21 18Q30 1 48 4Q34 6 27 18L23 19Z" />
+          </g>
+        </svg>
+      ))}
+    </div>
+  );
+}
+
 export function Home({
   go,
   start,
@@ -85,6 +138,7 @@ export function Home({
             animate={{ opacity: 1, scale: 1 }}
             transition={{ duration: 1.1 }}
           />
+          <HeroMotion music={i === 1} />
         </div>
         <div className="shade" />
         <div className="heroText">
