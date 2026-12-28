@@ -232,8 +232,7 @@ nav .active {
 }
 .eyebrow,
 small,
-.sceneFoot a,
-.credit small {
+.sceneFoot a {
   display: flex;
   align-items: center;
   gap: 14px;
@@ -357,23 +356,6 @@ em {
   color: #ddd;
   font: 11px Inter;
   letter-spacing: 0.17em;
-}
-.credit {
-  font: 500 16px Space;
-  gap: 15px;
-  text-align: left;
-  color: white;
-}
-.credit svg {
-  color: var(--gold);
-  height: 25px;
-  width: 25px;
-}
-.credit small {
-  margin-top: 5px;
-  font: 11px Inter;
-  color: #ccc;
-  letter-spacing: 0.16em;
 }
 .wrap {
   max-width: 1430px;
@@ -769,15 +751,6 @@ dialog::backdrop {
   .track {
     width: 41px;
   }
-  .credit {
-    font-size: 13px;
-  }
-  .credit small {
-    font-size: 11px;
-  }
-  .credit svg {
-    display: none;
-  }
   .wrap {
     padding-top: 30px;
   }
@@ -812,8 +785,7 @@ dialog::backdrop {
     font-size: 11px;
     padding: 9px 10px;
   }
-  header .btn svg,
-  .credit svg {
+  header .btn svg {
     display: none;
   }
   header .gap-4 {
@@ -1018,9 +990,6 @@ main:focus {
   .hero h1 {
     font-size: clamp(48px, 17vw, 72px);
   }
-  .sceneFoot .credit {
-    max-width: 45%;
-  }
   .sceneFoot > div button {
     min-height: 44px;
     min-width: 44px;
@@ -1116,44 +1085,87 @@ main .icon-action {
     min-width: 44px;
   }
 }
+.hero-layer {
+  position: absolute;
+  inset: 0;
+}
+.hero-layer:last-child {
+  opacity: 0;
+  transition: opacity 1.15s cubic-bezier(.35,0,.16,1);
+}
+.hero-layer:last-child[data-active="true"] { opacity: 1 }
+.hero-layer img {
+  transform: scale(1.045);
+  transition: transform 1.65s cubic-bezier(.22,.61,.36,1);
+}
+.hero-layer[data-active="true"] img {transform: scale(1)}
+.hero-layer:first-child .hero-flock {transition: opacity .55s}
+.hero-layer[data-active="false"] .hero-flock {opacity:0}
 .sample-card {
-  align-self: flex-end;
-  margin-left: auto;
-  width: min(34vw, 390px);
-  padding: 22px;
-  background: #101010cf;
-  backdrop-filter: blur(18px);
-  border: 1px solid #ffffff42;
-  border-radius: 18px;
-  box-shadow: 0 18px 48px #0004;
+  position: absolute;
+  bottom: 54px;
+  right: var(--pad);
+  display: block;
+  text-align: left;
+  color: white;
+  width: min(34vw,390px);
+  isolation: isolate;
+  text-shadow: 0 2px 10px #0009;
 }
-.sample-card > div {
-  display: flex;
-  gap: 14px;
-  align-items: center;
-  margin: 15px 0;
+.sample-card:hover {color: white}
+.sample-card::before {
+  content:"";
+  position:absolute;
+  inset:-75px -70px;
+  z-index:-1;
+  pointer-events:none;
+  background:radial-gradient(ellipse closest-side, #060606e8 28%,transparent 100%);
+  filter:blur(16px);
 }
+.sample-content,.sample-title,.sample-description {display:block}
+.sample-heading,.sample-meta {
+  display:flex;
+  align-items:center;
+  gap:14px;
+}
+.sample-heading {margin:14px 0}
 .sample-card img {
-  width: 32%;
-  aspect-ratio: 16/9;
-  border-radius: 7px;
-  object-fit: cover;
+  width:28%;
+  aspect-ratio:16/9;
+  border-radius:7px;
+  object-fit:cover;
 }
-.sample-card h3 {
-  font-size: 18px;
-  letter-spacing: -0.02em;
+.sample-title {
+  font: 600 clamp(19px,1.6vw,25px)/1.12 Space;
+  letter-spacing:-.035em;
+  transform-origin: left center;
+  transition:transform .55s cubic-bezier(.2,.75,.2,1);
 }
-.hero .sample-card p {
-  font-size: 14px;
-  margin: 10px 0;
-  color: #eee;
+.sample-meta {
+  font:500 12px Space;
+  color:#ecdab3;
+  text-transform:uppercase;
+  letter-spacing:.1em;
+  gap:8px;
 }
-.sample-card strong {
-  font-size: 12px;
-  font-weight: 500;
-  color: #ecdab3;
-  overflow-wrap: anywhere;
+.sample-description {margin-top:12px;font-weight:500}
+.sample-reveal {display:grid; grid-template-rows:1fr; color:#eee; margin-top:7px; font-size:14px; line-height:1.55}
+.sample-reveal > span {overflow:hidden; min-height:0}
+.sample-card strong {display:block;margin-top:10px;font-size:12px;font-weight:500;color:#ecdab3;overflow-wrap:anywhere}
+@media (hover:hover) and (pointer:fine) and (min-width:901px){
+  .sample-reveal {
+    grid-template-rows:0fr;
+    opacity:0;
+    transition:grid-template-rows .52s cubic-bezier(.2,.75,.2,1),opacity .4s;
+  }
+  .sample-card:is(:hover,:focus-visible) .sample-reveal {grid-template-rows:1fr;opacity:1}
+  .sample-card:is(:hover,:focus-visible) .sample-title {transform:scale(1.1)}
 }
+.example-gallery {margin-top:42px}
+.example-gallery h2 {font-size:clamp(27px,3vw,40px)}
+.example-gallery p {color:var(--muted);margin:10px 0 22px}
+.example-gallery .poster:after {background:linear-gradient(transparent 20%,#060608ed)}
+.example-gallery .poster:hover {color:white}
 .sceneFoot > div button {
   width: auto;
   padding-inline: 16px;
@@ -1208,22 +1220,17 @@ footer p {
     padding: 125px var(--pad) 100px;
   }
   .sample-card {
-    align-self: flex-start;
-    width: min(100%, 400px);
-    margin: 24px 0 0;
-    padding: 15px;
+    position:relative;
+    bottom:auto;
+    right:auto;
+    width:min(100%,450px);
+    margin:32px 0 0;
+    text-align:left;
   }
-  .sample-card > div {
-    margin: 9px 0;
-  }
-  .sample-card h3 {
-    font-size: 16px;
-  }
+  .sample-heading {margin:10px 0}
+  .sample-reveal {font-size:13px}
   .sceneFoot {
     bottom: 24px;
-  }
-  .sceneFoot .credit {
-    display: none;
   }
   .heroText {
     padding-top: 0;
@@ -1231,17 +1238,13 @@ footer p {
 }
 @media (max-width: 640px) {
   .hero {
-    padding-top: clamp(106px, 19svh, 170px);
+    padding-top: clamp(100px, 15svh, 152px);
   }
   .hero .eyebrow {
     letter-spacing: 0.09em;
   }
   .hero .heroText p {
     margin: 15px 0 18px;
-  }
-  .hero .sample-card p {
-    margin: 6px 0;
-    font-size: 13px;
   }
   .sceneFoot > div button {
     padding-inline: 12px;

@@ -338,16 +338,21 @@ export function Home({
         }}
       >
         <div className="scene">
-          <motion.img
-            key={i}
-            src={i ? "/music.webp" : "/film.webp"}
-            alt=""
-            fetchPriority="high"
-            initial={{ opacity: 0.4, scale: 1.04 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: 1.1 }}
-          />
-          <HeroMotion music={i === 1} />
+          {["film", "music"].map((scene, index) => (
+            <div
+              className="hero-layer"
+              key={scene}
+              data-active={i === index}
+              aria-hidden="true"
+            >
+              <img
+                src={"/" + scene + ".webp"}
+                alt=""
+                fetchPriority={index ? "low" : "high"}
+              />
+              <HeroMotion music={index === 1} />
+            </div>
+          ))}
         </div>
         <div className="shade" />
         <div className="heroText">
@@ -404,21 +409,37 @@ export function Home({
             </button>
           </div>
         </div>
-        <motion.article
-          key={i}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
+        <button
           className="sample-card"
-          aria-live="polite"
+          onClick={() => open(i)}
+          aria-label={"Explore sample kit for " + examples[i].name}
         >
-          <small>Sample release kit</small>
-          <div>
-            <img alt="" src={i ? "/music.webp" : "/film.webp"} />
-            <h3>{mock.titles[0]}</h3>
-          </div>
-          <p>{mock.short.split("\n")[0]}</p>
-          <strong>{mock.hashtags.join(" ")}</strong>
-        </motion.article>
+          <motion.span
+            key={i}
+            className="sample-content"
+            aria-live="polite"
+            initial={reduce ? false : { opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.48 }}
+          >
+            <small>
+              Sample release kit <ArrowUpRight size={16} />
+            </small>
+            <span className="sample-heading">
+              <img alt="" src={i ? "/music.webp" : "/film.webp"} />
+              <span className="sample-title">{mock.titles[0]}</span>
+            </span>
+            <span className="sample-meta">
+              {i ? <AudioLines size={16} /> : <Clapperboard size={16} />}{" "}
+              {examples[i].mode} · {examples[i].genre}
+            </span>
+            <span className="sample-description">{mock.hook}</span>
+            <span className="sample-reveal">
+              <span>{examples[i].concept}</span>
+            </span>
+            <strong>{mock.hashtags.join(" ")}</strong>
+          </motion.span>
+        </button>
         <div className="sceneFoot">
           <div className="flex items-center gap-3">
             {["Film", "Music"].map((name, j) => (
@@ -436,15 +457,6 @@ export function Home({
           <a href="#inside">
             <ArrowDown size={15} /> Scroll to explore
           </a>
-          <button className="credit" onClick={() => open(i)}>
-            {i ? <AudioLines /> : <Clapperboard />}
-            <span>
-              {examples[i].name}
-              <small>
-                {examples[i].mode} &nbsp; / &nbsp; {examples[i].genre}
-              </small>
-            </span>
-          </button>
         </div>
       </section>
       <section

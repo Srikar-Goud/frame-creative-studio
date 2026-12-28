@@ -1,5 +1,6 @@
 "use client";
-import type { Design } from "./art-model";
+import { designFor, type Design } from "./art-model";
+import { gallery, galleryKit } from "./gallery";
 import { useState, useEffect, useRef } from "react";
 import { MotionConfig, motion, AnimatePresence } from "motion/react";
 import {
@@ -387,8 +388,8 @@ export default function Page() {
     store((list) => [x, ...list]);
     open(x);
   }
-  function create(b: Brief, r: Result) {
-    add({
+  function create(b: Brief, r: Result, asset?: string) {
+    const project: Project = {
       ...r,
       ...clientFields(),
       logTimes: [Date.now()],
@@ -400,17 +401,30 @@ export default function Page() {
       fav: false,
       channel: "FRAME Studio",
       logs: [origin(r)],
-    });
+    };
+    if (asset) project.design = { ...designFor(project), asset };
+    add(project);
   }
   function demo(i: number) {
     if (account.checking || (owner && !cloud.loaded)) return;
-    const b = examples[i],
-      existing = projects.find(
-        (x) => x.mode === "sample" && x.brief.name === b.name,
-      );
+    openSample(examples[i]);
+  }
+  function openSample(b: Brief, asset?: string) {
+    const existing = projects.find(
+      (x) => x.mode === "sample" && x.brief.name === b.name,
+    );
     if (existing) open(existing);
     else
-      create(b, { mode: "sample", model: null, durationMs: 0, kit: sample(b) });
+      create(
+        b,
+        {
+          mode: "sample",
+          model: null,
+          durationMs: 0,
+          kit: asset ? galleryKit(b) : sample(b),
+        },
+        asset,
+      );
   }
   async function request(input: Input, signal?: AbortSignal): Promise<Result> {
     const res = await fetch("/api/generate", {
@@ -496,6 +510,13 @@ export default function Page() {
   const home = view === "Overview",
     editor = view === "Editor" && p;
   const sorted = newestFirst(projects);
+  const samples = gallery.filter(
+    ({ brief }) =>
+      (filter === "All" || filter === brief.mode) &&
+      [brief.name, brief.genre].some((value) =>
+        value.toLowerCase().includes(search.trim().toLowerCase()),
+      ),
+  );
   const shown = sorted.filter(
     (x) =>
       (filter === "All" ||
@@ -987,78 +1008,85 @@ export default function Page() {
                   onChange={(e) => query(e.target.value)}
                 />
               </div>
-              <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5 my-8">
-                {shown.map((x) => (
-                  <article className="panel" key={x.id}>
-                    <button className="poster" onClick={() => open(x)}>
-                      <Thumbnail p={x} />
-                      <span>
-                        {x.brief.name}
-                        <small className="mode-badge">{x.brief.mode}</small>
-                      </span>
-                      <ArrowUpRight />
-                    </button>
-                    <p>{origin(x)}</p>
-                    <div className="status">
-                      {x.updatedAt ? (
-                        <time dateTime={new Date(x.updatedAt).toISOString()}>
-                          Edited{" "}
-                          {new Date(x.updatedAt).toLocaleDateString(undefined, {
-                            dateStyle: "medium",
-                          })}
-                        </time>
-                      ) : (
-                        "Edit date unknown"
-                      )}
-                    </div>
-                    <div className="row">
-                      {[Star, Pencil, Copy, Trash2].map((Icon, i) => (
-                        <button
-                          key={i}
-                          className="icon-action"
-                          aria-label={
-                            ["Favorite", "Rename", "Duplicate", "Delete"][i] +
-                            " " +
-                            x.brief.name
-                          }
-                          aria-pressed={i === 0 ? x.fav : undefined}
-                          title={
-                            ["Favorite", "Rename", "Duplicate", "Delete"][i]
-                          }
-                          onClick={() => {
-                            if (i === 0) update({ ...x, fav: !x.fav });
-                            if (i === 1) {
-                              setRename(x.brief.name);
-                              setModal({ kind: "rename", id: x.id });
+              {!!shown.length && (
+                <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-5 my-8">
+                  {shown.map((x) => (
+                    <article className="panel" key={x.id}>
+                      <button className="poster" onClick={() => open(x)}>
+                        <Thumbnail p={x} />
+                        <span>
+                          {x.brief.name}
+                          <small className="mode-badge">{x.brief.mode}</small>
+                        </span>
+                        <ArrowUpRight />
+                      </button>
+                      <p>{origin(x)}</p>
+                      <div className="status">
+                        {x.updatedAt ? (
+                          <time dateTime={new Date(x.updatedAt).toISOString()}>
+                            Edited{" "}
+                            {new Date(x.updatedAt).toLocaleDateString(
+                              undefined,
+                              {
+                                dateStyle: "medium",
+                              },
+                            )}
+                          </time>
+                        ) : (
+                          "Edit date unknown"
+                        )}
+                      </div>
+                      <div className="row">
+                        {[Star, Pencil, Copy, Trash2].map((Icon, i) => (
+                          <button
+                            key={i}
+                            className="icon-action"
+                            aria-label={
+                              ["Favorite", "Rename", "Duplicate", "Delete"][i] +
+                              " " +
+                              x.brief.name
                             }
-                            if (i === 2) {
-                              store([
-                                {
-                                  ...x,
-                                  id: crypto.randomUUID(),
-                                  updatedAt: Date.now(),
-                                  brief: {
-                                    ...x.brief,
-                                    name: x.brief.name.slice(0, 73) + " (copy)",
+                            aria-pressed={i === 0 ? x.fav : undefined}
+                            title={
+                              ["Favorite", "Rename", "Duplicate", "Delete"][i]
+                            }
+                            onClick={() => {
+                              if (i === 0) update({ ...x, fav: !x.fav });
+                              if (i === 1) {
+                                setRename(x.brief.name);
+                                setModal({ kind: "rename", id: x.id });
+                              }
+                              if (i === 2) {
+                                store([
+                                  {
+                                    ...x,
+                                    id: crypto.randomUUID(),
+                                    updatedAt: Date.now(),
+                                    brief: {
+                                      ...x.brief,
+                                      name:
+                                        x.brief.name.slice(0, 73) + " (copy)",
+                                    },
                                   },
-                                },
-                                ...projects,
-                              ]);
-                              toast("Project duplicated");
-                            }
-                            if (i === 3) setModal({ kind: "delete", id: x.id });
-                          }}
-                        >
-                          <Icon
-                            fill={i === 0 && x.fav ? "currentColor" : "none"}
-                          />
-                        </button>
-                      ))}
-                    </div>
-                  </article>
-                ))}
-              </div>
-              {!shown.length && (
+                                  ...projects,
+                                ]);
+                                toast("Project duplicated");
+                              }
+                              if (i === 3)
+                                setModal({ kind: "delete", id: x.id });
+                            }}
+                          >
+                            <Icon
+                              fill={i === 0 && x.fav ? "currentColor" : "none"}
+                            />
+                          </button>
+                        ))}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              )}
+              {!shown.length && !samples.length && (
                 <motion.div
                   initial={{ y: 8 }}
                   animate={{ y: 0 }}
@@ -1072,8 +1100,14 @@ export default function Page() {
                   <button className="btn" onClick={() => start()}>
                     New project
                   </button>
-                  <button className="btn primary" onClick={() => demo(0)}>
-                    Explore sample
+                  <button
+                    className="btn primary"
+                    onClick={() => {
+                      query("");
+                      filterBy("All");
+                    }}
+                  >
+                    Show all projects
                   </button>
                 </motion.div>
               )}
@@ -1085,6 +1119,44 @@ export default function Page() {
                 >
                   <Trash2 /> Clear history
                 </button>
+              )}
+              {!!samples.length && (
+                <section
+                  className="example-gallery"
+                  aria-labelledby="sample-heading"
+                >
+                  <div className="row flex-wrap">
+                    <h2 id="sample-heading">Sample projects</h2>
+                    <button className="btn" onClick={() => start()}>
+                      <Plus /> New project
+                    </button>
+                  </div>
+                  <p>
+                    Open a sample to edit your own copy. No AI credits needed.
+                  </p>
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {samples.map(({ brief, asset }) => (
+                      <button
+                        key={asset}
+                        className="poster"
+                        onClick={() => openSample(brief, asset)}
+                      >
+                        <img
+                          src={"/library/" + asset + "-thumb.webp"}
+                          loading="lazy"
+                          alt=""
+                        />
+                        <span>
+                          {brief.name}
+                          <small>
+                            {brief.mode} · {brief.genre}
+                          </small>
+                        </span>
+                        <ArrowUpRight aria-hidden="true" />
+                      </button>
+                    ))}
+                  </div>
+                </section>
               )}
             </div>
           )}
