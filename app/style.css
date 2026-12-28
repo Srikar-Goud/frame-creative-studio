@@ -1641,33 +1641,68 @@ dialog[aria-label="History"] .panel {
   justify-self: end;
   text-align: right;
 }
-.thread-wrap {
-  position: absolute;
-  top: 75%;
-  left: 50%;
-  transform: translateX(-50%);
-  text-transform: uppercase;
+/* The same thread carries the eye from one chapter to the next. */
+.story-bridge {
+  display: grid;
+  justify-items: center;
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+  color: var(--accent);
+  margin-block: -38px;
+}
+.story-bridge span {
+  margin-bottom: 14px;
   font: 11px monospace;
-  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  letter-spacing: .14em;
   color: var(--muted);
 }
 .story-thread {
-  margin: 14px auto;
   width: 1px;
-  height: 17svh;
-  background: var(--accent);
+  height: clamp(56px, 10svh, 108px);
+  background: linear-gradient(transparent, currentColor);
   position: relative;
 }
-.story-thread:after {
+.story-thread::after {
   content: "";
   position: absolute;
   bottom: 0;
-  left: -3px;
-  width: 7px;
-  height: 7px;
-  background: inherit;
+  left: -2px;
+  width: 5px;
+  height: 5px;
+  background: currentColor;
   border-radius: 50%;
-  box-shadow: 0 0 14px var(--accent);
+  box-shadow: 0 0 12px currentColor;
+}
+.story-bridge button {
+  width: 44px;
+  height: 44px;
+  pointer-events: auto;
+  border-radius: 50%;
+}
+.story-bridge button svg {
+  transition: transform .35s ease;
+}
+.story-bridge button:is(:hover,:focus-visible) svg {
+  transform: translateY(4px);
+}
+.home-story .story-footer {
+  border: 0;
+  background: linear-gradient(var(--base), var(--surface) 140px);
+}
+.home-story .hero::after {
+  z-index: -1;
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 38px;
+  background: linear-gradient(transparent, var(--base));
+  pointer-events: none;
+}
+@media (max-width: 800px) {
+  .story-bridge { margin-block: -20px; }
+  .story-thread { height: 52px; }
 }
 .story-reel {
   height: 240svh;
@@ -1873,32 +1908,98 @@ dialog[aria-label="History"] .panel {
   min-height: 5em;
   font-size: 16px;
 }
-.pipe-meter {
-  height: 38px;
-  display: flex;
-  gap: 4px;
-  align-items: end;
-  margin-top: 22px;
+.workflow-scene {
+  height: 108px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  border-top: 1px solid var(--border);
+  padding-top: 14px;
+  font: 13px/1.6 monospace;
 }
-.pipe-meter i {
-  flex: 1;
-  background: var(--accent);
-  transform-origin: bottom;
+.brief-lines {justify-self: start}
+.brief-lines span {
+  display:block;
+  width:max-content;
+  white-space:nowrap;
 }
+.title-choices {width: 100%; color: var(--muted)}
+.title-choices > * {display:flex;align-items:center;padding:2px 10px;justify-content:space-between}
+.title-choices strong {
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color:var(--accent);
+}
+.cover-reveal, .screen-preview > div {
+  position:relative;
+  overflow:hidden;
+  border-radius:6px;
+  height:90px;
+  aspect-ratio:16/9;
+  background:#09090b;
+  color:white;
+}
+.workflow-scene img {width:100%;height:100%;object-fit:cover}
+.cover-reveal em {
+  position:absolute;
+  bottom:6px;
+  left:10px;
+  font-size:21px;
+  color:#fff4dc;
+  text-shadow:0 2px 6px #000;
+}
+.screen-preview {display:flex;gap:12px;align-items:end}
+.screen-preview > div {border:3px solid var(--muted);height:78px}
+.screen-preview > div:last-child {aspect-ratio:9/16;height:90px;border-color:var(--accent)}
+.screen-preview img {object-position:75% center}
+.screen-preview svg {position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);filter:drop-shadow(0 1px 4px black)}
+.export-scene {display:flex;gap:8px;align-items:center}
+.export-scene span {
+  width:44px;
+  padding-top:20px;
+  height:56px;
+  text-align:center;
+  border:1px solid var(--border);
+  border-radius:6px;
+  background:var(--base);
+  color:var(--fg);
+}
+.export-scene div {margin-left:8px;display:grid;place-items:center}
+.export-scene svg {grid-area:1/1}
+.export-scene svg:first-child {opacity:0}
 @media (prefers-reduced-motion: no-preference) {
-  .pipe-meter i {
-    animation: meter-in 0.46s ease-out both;
-  }
-  .pipe-track button[data-complete="true"]::after {
-    animation: meter-in 0.4s;
-    transform-origin: top;
-  }
+  .brief-lines span {animation: type-line .65s steps(20) both}
+  .brief-lines span:nth-child(2) {animation-delay:.68s}
+  .brief-lines span:last-child {animation-delay:1.36s}
+  .title-choices {animation: roll-titles .75s cubic-bezier(.2,.8,.2,1) both}
+  .title-choices strong {animation: choose-title .55s .7s both}
+  .title-choices svg {animation: roll-titles .35s 1.1s both}
+  .cover-reveal img {animation: develop-cover 1.25s cubic-bezier(.22,.7,.2,1) both}
+  .cover-reveal em {animation: roll-titles .6s .8s both}
+  .screen-preview > div {animation: preview-in .65s both}
+  .screen-preview > div:last-child {animation-delay:.6s}
+  .export-scene span {animation: pack-file .55s both}
+  .export-scene span:nth-child(2) {animation-delay:.2s}
+  .export-scene span:nth-child(3) {animation-delay:.4s}
+  .export-scene svg:first-child {animation: drop-file 1s .45s both}
+  .export-scene svg:last-child {animation: preview-in .4s 1.45s both}
+  .pipe-track button[data-complete="true"]::after {animation: connect-step .4s;transform-origin:top}
 }
-@keyframes meter-in {
-  from {
-    transform: scaleY(0);
-  }
+@keyframes type-line {
+  from {clip-path:inset(0 100% 0 0)}
+  to {clip-path:inset(0)}
 }
+@keyframes roll-titles {from {transform:translateY(16px);opacity:0}}
+@keyframes choose-title {from {background:transparent;color:var(--muted)}}
+@keyframes develop-cover {from {clip-path:inset(0 100% 0 0);transform:scale(1.24)}}
+@keyframes preview-in {from {transform:scale(.7);opacity:0}}
+@keyframes pack-file {from {transform:translateX(-14px) rotate(-12deg);opacity:0}}
+@keyframes drop-file {
+  0% {opacity:0;transform:translateY(-18px)}
+  35%,65% {opacity:1;transform:translateY(0)}
+  100% {opacity:0;transform:translateY(16px)}
+}
+@keyframes connect-step {from {transform:scaleY(0)}}
 .story-kit summary,
 .story-links,
 .story-kit li {
@@ -1980,7 +2081,7 @@ dialog[aria-label="History"] .panel {
   }
   .story-split {
     min-height: 0;
-    padding-bottom: 155px;
+
   }
   .story-title {
     margin: 32px 0 16px;
@@ -1988,14 +2089,6 @@ dialog[aria-label="History"] .panel {
   .story-split p {
     text-align: left;
     justify-self: start;
-  }
-  .thread-wrap {
-    top: auto;
-    bottom: 0;
-    white-space: nowrap;
-  }
-  .story-thread {
-    height: 86px;
   }
   .reel-stage {
     align-items: start;
@@ -2083,4 +2176,25 @@ dialog[aria-label="History"] .panel {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+
+/* Crossfade the two viewport snapshots without animating the scroll reset. */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(root) {
+    animation: leave-page 340ms ease-in-out both;
+  }
+  ::view-transition-new(root) {
+    animation: enter-page 480ms cubic-bezier(.22,.7,.2,1) both;
+  }
+  @supports not selector(::view-transition-new(root)) {
+    main { animation: enter-page 360ms cubic-bezier(.22,.7,.2,1) both; }
+  }
+}
+@keyframes leave-page {
+  to { opacity: 0; transform: translateY(-12px); }
+}
+@keyframes enter-page {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: none; }
 }
